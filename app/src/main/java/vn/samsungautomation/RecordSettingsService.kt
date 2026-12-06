@@ -2,71 +2,170 @@ package vn.samsungautomation
 
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.telecom.TelecomManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.util.Locale
 
-class RecordSettingsService:AccessibilityService() {
+class RecordSettingsService:AccessibilityService(){
     companion object {
         var instance:RecordSettingsService?=null
             private set
-        private val packages=setOf("com.samsung.android.dialer","com.samsung.android.app.telephonyui","com.android.phone")
+        private val packages=listOf("com.samsung.android.app.telephonyui","com.samsung.android.dialer","com.android.phone")
+        private val callPage=setOf("call settings","cài đặt cuộc gọi")
+        private val recordPage=setOf("record calls","ghi âm cuộc gọi")
+        private val autoPage=setOf("auto record calls","tự động ghi âm cuộc gọi")
+        private val blocked=setOf("confirm","agree","accept","terms and conditions","xác nhận","đồng ý","chấp nhận","điều khoản và điều kiện")
     }
     private val handler=Handler(Looper.getMainLooper())
     private var busy=false
-    override fun onServiceConnected() { super.onServiceConnected(); instance=this }
-    override fun onDestroy() { if(instance===this)instance=null; handler.removeCallbacksAndMessages(null); super.onDestroy() }
-    override fun onAccessibilityEvent(event:AccessibilityEvent?) {}
-    override fun onInterrupt() {}
-    private fun nodes(root:AccessibilityNodeInfo):List<AccessibilityNodeInfo> {
-        val list=mutableListOf<AccessibilityNodeInfo>()
-        fun visit(n:AccessibilityNodeInfo,depth:Int) { if(depth>30 || list.size>=500)return; list.add(n); for(i in 0 until n.childCount) n.getChild(i)?.let { visit(it,depth+1) } }
-        visit(root,0); return list
+    private var registered=false
+    private var callback:((CheckResult)->Unit)?=null
+    private val unlocked=object:BroadcastReceiver(){
+        override fun onReceive(c:Context,i:Intent){if(i.action==Intent.ACTION_USER_PRESENT)Schedule.evaluate(c,true)}
     }
-    private fun label(n:AccessibilityNodeInfo)=n.text?.toString()?.trim().orEmpty()
-    private fun target():AccessibilityNodeInfo? {
-        if(getSystemService(KeyguardManager::class.java).isKeyguardLocked || !getSystemService(PowerManager::class.java).isInteractive)return null
+    override fun onServiceConnected(){
+        super.onServiceConnected();instance=this
+        if(!registered){
+            if(Build.VERSION.SDK_INT>=33)registerReceiver(unlocked,IntentFilter(Intent.ACTION_USER_PRESENT),Context.RECEIVER_NOT_EXPORTED)
+            else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(unlocked,IntentFilter(Intent.ACTION_USER_PRESENT))
+            registered=true
+        }
+        handler.post{Schedule.evaluate(this,true)}
+    }
+    override fun onDestroy(){
+        if(instance===this)instance=null
+        if(registered){unregisterReceiver(unlocked);registered=false}
+        handler.removeCallbacksAndMessages(null)
+        finish(CheckResult(null,null,"Accessibility đã ngắt",deferred=true))
+        super.onDestroy()
+    }
+    override fun onAccessibilityEvent(e:AccessibilityEvent?){}
+    override fun onInterrupt(){handler.removeCallbacksAndMessages(null);finish(CheckResult(null,null,"Accessibility bị gián đoạn",deferred=true))}
+    private fun finish(result:CheckResult){busy=false;val f=callback;callback=null;f?.invoke(result)}
+    private fun nodes(root:AccessibilityNodeInfo):List<AccessibilityNodeInfo>{
+        val list=ArrayList<AccessibilityNodeInfo>()
+        fun visit(n:AccessibilityNodeInfo,depth:Int){
+            if(depth>26 || list.size>=600)return
+            list.add(n)
+            for(i in 0 until n.childCount)n.getChild(i)?.let{visit(it,depth+1)}
+        }
+        visit(root,0);return list
+    }
+    private fun norm(s:CharSequence?)=s?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+    private fun matches(n:AccessibilityNodeInfo,labels:Set<String>)=n.isVisibleToUser && (norm(n.text) in labels || norm(n.contentDescription) in labels)
+    private fun isSwitch(n:AccessibilityNodeInfo):Boolean {
+        val c=n.className?.toString().orEmpty()
+        return n.isCheckable && n.isEnabled && n.isVisibleToUser && (c.endsWith("Switch") || c.endsWith("SwitchCompat") || c.endsWith("SwitchMaterial"))
+    }
+    private fun safe():Boolean = getSystemService(PowerManager::class.java).isInteractive &&
+        !getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
+        getSystemService(AudioManager::class.java).mode==AudioManager.MODE_NORMAL
+    private fun screen():List<AccessibilityNodeInfo>? {
         val root=rootInActiveWindow?:return null
         if(root.packageName?.toString() !in packages)return null
-        val all=nodes(root)
-        if(all.none { label(it).equals("Record calls",true) || label(it)=="Ghi âm cuộc gọi" })return null
-        // A confirmation/dialog is not an allowed setting screen.
-        if(all.any { it.className?.toString()?.contains("Dialog")==true })return null
-        val labels=all.filter { label(it).equals("Auto record calls",true) || label(it)=="Tự động ghi âm cuộc gọi" }
-        if(labels.size!=1)return null
-        var n:AccessibilityNodeInfo?=labels.single()
-        repeat(3) {
-            val current=n?:return null
-            val switches=nodes(current).filter { it.isCheckable && it.isEnabled && it.isVisibleToUser }
-            if(switches.size==1)return switches.single()
-            if(switches.size>1)return null
-            n=current.parent
+        return nodes(root)
+    }
+    private fun blockedScreen(all:List<AccessibilityNodeInfo>)=all.any{matches(it,blocked) || it.className?.toString()?.contains("Dialog")==true}
+    private fun toggle(all:List<AccessibilityNodeInfo>):AccessibilityNodeInfo? {
+        val titles=all.filter{matches(it,autoPage)}
+        if(titles.isEmpty() || blockedScreen(all))return null
+        val found=mutableListOf<AccessibilityNodeInfo>()
+        for(label in titles){
+            var n:AccessibilityNodeInfo?=label
+            repeat(3){
+                val current=n?:return@repeat
+                val sub=nodes(current).filter(::isSwitch)
+                if(sub.size==1 && sub[0] !in found)found.add(sub[0])
+                if(sub.size>1)return@repeat
+                n=current.parent
+            }
+        }
+        if(found.size==1)return found.single()
+        // The detail page may use a title and a separate switch above radio buttons.
+        if(found.isEmpty() && all.none{matches(it,recordPage)}){
+            val switches=all.filter(::isSwitch)
+            val stateText=all.any{matches(it,setOf("on","off","bật","tắt"))}
+            if(stateText && switches.size==1)return switches.single()
         }
         return null
     }
-    fun check(r:Rule,apply:Boolean=r.restore) {
-        if(busy)return
-        val s=Store(this)
-        val node=target(); val actual=node?.isChecked
-        when(decide(actual,r.desired,apply)) {
-            Decision.MATCH -> s.checked("Đúng giá trị yêu cầu")
-            Decision.UNAVAILABLE -> { s.checked("Cần mở Phone → Settings → Record calls"); s.log(null,r.desired,"Không đọc được công tắc; không thao tác") }
-            Decision.OBSERVE -> { s.checked("Phát hiện sai khác"); s.log(actual,r.desired,"Chỉ giám sát") }
-            Decision.CHANGE -> {
-                if(node==null)return
-                // Only click the actual checkable control, not arbitrary rows.
-                if(!node.isClickable || !node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                    s.checked("Không thể chỉnh"); s.log(actual,r.desired,"Công tắc không cho phép bấm"); return
-                }
-                busy=true
-                handler.postDelayed({
-                    val verified=target()?.isChecked
-                    val result=if(verified==r.desired)"Đã chỉnh và xác minh" else "Chưa xác minh được; cần kiểm tra thủ công"
-                    s.checked(result); s.log(actual,r.desired,result); busy=false
-                },900)
-            }
+    private fun clickRow(all:List<AccessibilityNodeInfo>,labels:Set<String>):Boolean{
+        val rows=all.filter{matches(it,labels)}
+        if(rows.size!=1)return false
+        var n:AccessibilityNodeInfo?=rows.single()
+        repeat(3){
+            val current=n?:return false
+            if(current.isVisibleToUser && current.isEnabled && current.isClickable && nodes(current).count{matches(it,labels)}==1)
+                return current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            n=current.parent
         }
+        return false
+    }
+    private fun openCallSettings():Boolean{
+        for(p in packages){
+            val intent=Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS).setPackage(p).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try{startActivity(intent);return true}catch(_:Exception){}
+        }
+        return false
+    }
+    fun check(rule:Rule,apply:Boolean,allowOpen:Boolean,valid:()->Boolean,done:(CheckResult)->Unit){
+        if(busy){done(CheckResult(null,null,"Đang thực hiện lượt khác",deferred=true));return}
+        busy=true;callback=done
+        var opened=false;var callClicked=false;var recordClicked=false;var tries=0
+        fun attempt(){
+            if(!busy)return
+            if(!valid()){finish(CheckResult(null,null,"Lịch đã thay đổi; dừng thao tác",error=true));return}
+            if(!safe()){finish(CheckResult(null,null,"Màn hình khóa/tắt hoặc đang gọi; chờ mở khóa",deferred=true));return}
+            val all=screen()
+            if(all!=null && blockedScreen(all)){finish(CheckResult(null,null,"Cần người dùng xử lý hộp thoại xác nhận của Samsung",error=true));return}
+            val node=all?.let(::toggle)
+            val actual=node?.isChecked
+            when(decide(actual,rule.desired,apply)){
+                Decision.MATCH->{finish(CheckResult(actual,actual,"Đúng giá trị yêu cầu"));return}
+                Decision.OBSERVE->{finish(CheckResult(actual,actual,"Phát hiện sai khác – chỉ giám sát"));return}
+                Decision.CHANGE->{
+                    if(node==null || !node.isClickable || !valid() || !safe() || !node.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
+                        finish(CheckResult(actual,null,"Không thể điều chỉnh công tắc; cần kiểm tra",error=true));return
+                    }
+                    var checks=0
+                    fun verify(){
+                        if(!busy)return
+                        if(!valid() || !safe()){finish(CheckResult(actual,null,"Thao tác chưa xác minh; lịch hoặc màn hình đã đổi",error=true));return}
+                        val current=screen()
+                        if(current!=null && blockedScreen(current)){finish(CheckResult(actual,null,"Cần xác nhận thủ công trong Samsung Phone",error=true));return}
+                        val after=current?.let(::toggle)?.isChecked
+                        if(after==rule.desired){finish(CheckResult(actual,after,"Đã tự động chỉnh và xác minh"));return}
+                        if(++checks<4)handler.postDelayed({verify()},400)
+                        else finish(CheckResult(actual,after,"Không xác minh được thay đổi; không bấm lại",error=true))
+                    }
+                    handler.postDelayed({verify()},500);return
+                }
+                Decision.UNAVAILABLE->{}
+            }
+            if(++tries>10){finish(CheckResult(null,null,"Không tìm thấy công tắc Auto record calls",deferred=true));return}
+            if(all!=null && all.any{matches(it,recordPage)} && !recordClicked && all.any{matches(it,autoPage)}){
+                recordClicked=true
+                if(!clickRow(all,autoPage)){finish(CheckResult(null,null,"Cần mở mục Auto record calls thủ công",deferred=true));return}
+            } else if(all!=null && all.any{matches(it,callPage)} && !callClicked && all.any{matches(it,recordPage)}){
+                callClicked=true
+                if(!clickRow(all,recordPage)){finish(CheckResult(null,null,"Cần mở mục Record calls thủ công",deferred=true));return}
+            } else if(!opened && !callClicked && !recordClicked){
+                if(!allowOpen){finish(CheckResult(null,null,"Mở Call settings hoặc cho phép tự mở",deferred=true));return}
+                opened=true
+                if(!openCallSettings()){finish(CheckResult(null,null,"Samsung không mở Call settings qua API; cần mở thủ công",deferred=true));return}
+            }
+            handler.postDelayed({attempt()},650)
+        }
+        handler.post{attempt()}
     }
 }

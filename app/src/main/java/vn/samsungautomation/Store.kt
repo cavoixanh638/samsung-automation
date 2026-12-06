@@ -1,24 +1,57 @@
 package vn.samsungautomation
+
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
 class Store(context:Context) {
     private val prefs=context.getSharedPreferences("rules",Context.MODE_PRIVATE)
-    fun rule()=Rule(prefs.getBoolean("enabled",false),prefs.getBoolean("desired",false),prefs.getInt("hour",7),prefs.getInt("minute",0),prefs.getInt("interval",5),prefs.getBoolean("repeat",true),prefs.getBoolean("restore",true))
-    fun save(r:Rule) { prefs.edit().putBoolean("enabled",r.enabled).putBoolean("desired",r.desired).putInt("hour",r.hour).putInt("minute",r.minute).putInt("interval",r.repeatMinutes).putBoolean("repeat",r.repeat).putBoolean("restore",r.restore).apply() }
-    fun active()=prefs.getBoolean("active",false)
-    fun setActive(value:Boolean) { prefs.edit().putBoolean("active",value).apply() }
+    private fun parseArray(key:String):JSONArray=try { JSONArray(prefs.getString(key,"[]")) } catch(_:Exception){JSONArray()}
+    fun rules():List<Rule> {
+        val arr=parseArray("rulesV2")
+        return (0 until arr.length()).mapNotNull { i ->
+            try {
+                val o=arr.getJSONObject(i)
+                Rule(o.getString("id"),o.optBoolean("enabled",false),o.optBoolean("desired",false),o.getInt("hour"),o.getInt("minute"),o.getInt("days"),o.getInt("interval"),o.optBoolean("repeat",true),o.optBoolean("restore",true),o.optLong("createdAt",0))
+            } catch(_:Exception){null}
+        }.sortedWith(compareBy<Rule>{it.hour}.thenBy{it.minute}.thenBy{it.id})
+    }
+    fun saveRules(rules:List<Rule>) {
+        val a=JSONArray()
+        rules.forEach { r->a.put(JSONObject().put("id",r.id).put("enabled",r.enabled).put("desired",r.desired).put("hour",r.hour).put("minute",r.minute).put("days",r.days).put("interval",r.repeatMinutes).put("repeat",r.repeat).put("restore",r.restore).put("createdAt",r.createdAt)) }
+        prefs.edit().putString("rulesV2",a.toString()).apply()
+    }
+    fun migrate() {
+        if(prefs.contains("rulesV2"))return
+        val old=if(prefs.contains("hour"))listOf(Rule("v1",false,prefs.getBoolean("desired",false),prefs.getInt("hour",7).coerceIn(0,23),prefs.getInt("minute",0).coerceIn(0,59),127,prefs.getInt("interval",5).coerceIn(1,1440),prefs.getBoolean("repeat",true),prefs.getBoolean("restore",true),System.currentTimeMillis())) else emptyList()
+        saveRules(old)
+    }
+    fun state()=RunState(prefs.getString("runKey","").orEmpty(),prefs.getLong("attempt",0),prefs.getBoolean("initialDone",false),prefs.getBoolean("deferred",false))
+    fun setState(s:RunState) { prefs.edit().putString("runKey",s.key).putLong("attempt",s.lastAttempt).putBoolean("initialDone",s.initialDone).putBoolean("deferred",s.deferred).apply() }
+    var paused:Boolean
+        get()=prefs.getBoolean("paused",false)
+        set(v){prefs.edit().putBoolean("paused",v).apply()}
+    var autoOpen:Boolean
+        get()=prefs.getBoolean("autoOpen",false)
+        set(v){prefs.edit().putBoolean("autoOpen",v).apply()}
+    var consent:Boolean
+        get()=prefs.getBoolean("consent",false)
+        set(v){prefs.edit().putBoolean("consent",v).apply()}
     fun lastCheck()=prefs.getLong("lastCheck",0)
     fun status()=prefs.getString("status","Chưa kiểm tra").orEmpty()
-    fun checked(status:String) { prefs.edit().putLong("lastCheck",System.currentTimeMillis()).putString("status",status).apply() }
-    fun history():JSONArray=try { JSONArray(prefs.getString("history","[]")) } catch (_:Exception) { JSONArray() }
-    fun log(actual:Boolean?,desired:Boolean,result:String) {
+    fun history()=parseArray("history")
+    fun record(rule:Rule,result:CheckResult,source:String) {
+        val now=System.currentTimeMillis()
+        prefs.edit().putLong("lastCheck",now).putString("status",result.status).apply()
+        if(!result.error && !result.deferred && result.actual==rule.desired)return
         val old=history()
-        val next=JSONArray()
-        next.put(JSONObject().put("time",System.currentTimeMillis()).put("actual",actual?:JSONObject.NULL).put("desired",desired).put("result",result))
-        for(i in 0 until minOf(old.length(),499)) next.put(old.getJSONObject(i))
+        val item=JSONObject().put("time",now).put("firstTime",now).put("actual",result.actual?:JSONObject.NULL).put("desired",rule.desired).put("after",result.after?:JSONObject.NULL).put("result",result.status).put("source",source).put("error",result.error || result.deferred).put("count",1)
+        val prev=old.optJSONObject(0)
+        val sameError=prev!=null && result.actual==null && prev.isNull("actual") && prev.optString("result")==result.status && prev.optBoolean("desired")==rule.desired
+        if(sameError && prev!=null) { item.put("firstTime",prev.optLong("firstTime",prev.optLong("time",now)));item.put("count",prev.optInt("count",1)+1) }
+        val next=JSONArray().put(item)
+        for(i in (if(sameError)1 else 0) until minOf(old.length(),if(sameError)500 else 499))next.put(old.getJSONObject(i))
         prefs.edit().putString("history",next.toString()).apply()
     }
-    fun clearHistory() { prefs.edit().remove("history").apply() }
+    fun clearHistory(){prefs.edit().remove("history").apply()}
 }
