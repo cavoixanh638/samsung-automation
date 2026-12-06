@@ -1,0 +1,8 @@
+# Kiểm tra thực hiện ngày 06/12/2026
+
+- GitHub Actions run 47592845514 (bản 0.1): thành công; có APK debug và báo cáo.
+- Kiểm tra JVM độc lập bằng kotlinc và Java: 15/15 tình huống của logic Rule/Planner/decide bản 0.2 đạt (ngày tạo, lịch tiếp theo, lịch đầu, Repeat, chỉ giám sát, ưu tiên giờ gần nhất, ngày trong tuần, lịch tắt, xung đột, hoãn và thử lại, trạng thái đúng/sai/không xác định).
+- Bổ sung 7 unit test về bộ lọc nhãn của selector để không nhầm công tắc thông báo với Auto record calls.
+- Android build, lint, unit tests bản cập nhật: xem Actions theo commit mới nhất; không ghi nhận thành công nếu chưa có kết quả.
+- Chưa có thiết bị Samsung để xác minh UI thật. Android emulator chuẩn không có Samsung Phone/One UI.
+- Mỗi bản APK debug có thể dùng khóa ký tạm khác nhau trên CI. Nếu cập nhật APK báo xung đột chữ ký, chưa nên gỡ bản cũ nếu cần giữ lịch sử. Cần khóa ký phát hành do chủ dự án quản lý để nâng cấp ổn định; không lưu khóa bí mật trong repo public.

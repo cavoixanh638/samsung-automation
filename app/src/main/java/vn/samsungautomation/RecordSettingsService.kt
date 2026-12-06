@@ -96,20 +96,29 @@ class RecordSettingsService:AccessibilityService(){
         val found=mutableListOf<AccessibilityNodeInfo>()
         for(label in titles){
             var n:AccessibilityNodeInfo?=label
-            repeat(3){
-                val current=n?:return@repeat
-                val sub=nodes(current).filter(::isSwitch)
-                if(sub.size==1 && sub[0] !in found)found.add(sub[0])
-                if(sub.size>1)return@repeat
+            for(depth in 0..3){
+                val current=n?:break
+                val sub=nodes(current)
+                val switches=sub.filter(::isSwitch)
+                // Do not climb through a list containing other settings: a nearby
+                // notification switch must never be mistaken for Auto record calls.
+                val texts=sub.filter{it.isVisibleToUser}.map{norm(it.text)}.filter{it.isNotBlank()}
+                if(switches.size>1 || !RecordSelector.safeRow(texts))break
+                if(switches.size==1){
+                    if(switches.single() !in found)found.add(switches.single())
+                    break
+                }
                 n=current.parent
             }
         }
         if(found.size==1)return found.single()
-        // The detail page may use a title and a separate switch above radio buttons.
-        if(found.isEmpty() && all.none{matches(it,recordPage)}){
+        // Samsung may render the detail page's switch separately from its title.
+        // Require a known recording-mode label, an explicit on/off state and no
+        // other settings, not just the presence of one arbitrary switch.
+        if(found.isEmpty()){
             val switches=all.filter(::isSwitch)
-            val stateText=all.any{matches(it,setOf("on","off","bật","tắt"))}
-            if(stateText && switches.size==1)return switches.single()
+            val texts=all.filter{it.isVisibleToUser}.map{norm(it.text)}.filter{it.isNotBlank()}
+            if(switches.size==1 && RecordSelector.safeDetail(texts))return switches.single()
         }
         return null
     }
