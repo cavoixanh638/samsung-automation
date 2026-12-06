@@ -1,0 +1,5 @@
+<resources>
+<string name="app_name">Samsung Automation</string>
+<string name="access_name">Samsung Automation – Record calls</string>
+<string name="access_description">Chỉ đọc và chỉnh công tắc Auto record calls trên màn hình Record calls khi bạn cho phép. Không đọc nội dung cuộc gọi. Không vượt qua màn hình khóa hoặc xác nhận.</string>
+</resources>
