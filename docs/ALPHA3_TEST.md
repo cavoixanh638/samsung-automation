@@ -11,3 +11,6 @@
 - [ ] Xuất CSV mở trên Excel; xuất JSON và khôi phục có xác nhận, kiểm tra lịch tạm dừng, history không mất; JSON lỗi/ quá lớn bị từ chối.
 - [ ] Chủ repo cấu hình khóa ký ổn định và xác minh cập nhật đè giữa hai APK cùng chữ ký/versionCode tăng. Không lưu secret vào repo.
 - [ ] Kết quả ADB và Shizuku vẫn là điểm chặn độc lập; không tích hợp ghi ở alpha3.
+
+## Rà soát CI lần 7
+Run 47646001706: Gradle test/lint/assembleDebug báo BUILD SUCCESSFUL, nhưng bước hậu xử lý thoát mã 1 không đủ thông tin xác định chính xác lệnh lỗi; không có APK artifact. Tách test/build khỏi package; metadata Gradle xác định version/APK, apksigner kiểm chứng và báo lỗi rõ, có unit test Python. Sửa backoff Repeat khi đọc lỗi, giữ lịch kế tiếp không trễ, không đọc tự động khi giám sát tắt lúc boot. Chờ CI lần mới; chưa nghiệm thu Samsung.

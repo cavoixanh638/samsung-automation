@@ -74,18 +74,17 @@ object Schedule {
         val valid={
             val current=Store(c)
             !current.paused && current.rules().any{it==rule} &&
-            Planner.plan(current.rules(),ZonedDateTime.now(),current.state()).active?.key==occ.key &&
-            true
+            Planner.plan(current.rules(),ZonedDateTime.now(),current.state()).active?.key==occ.key
         }
         s.setState(RunState(occ.key,System.currentTimeMillis(),!first,true))
         val result=BackgroundEngine.check(backend,rule.desired,false,valid)
-        // Keep evidence even if the schedule was changed while a write was in flight.
+        // Keep evidence of the read attempt even if the schedule changed during it.
         s.record(rule,result,if(first)"Lịch hẹn" else "Repeat")
-        s.setState(RunState(occ.key,System.currentTimeMillis(),!result.error && !result.deferred,result.deferred))
+        s.setState(RunState(occ.key,System.currentTimeMillis(),!result.error && !result.deferred,result.deferred || result.error))
         StatusNotice.show(c,result)
         val next=Planner.plan(s.rules(),ZonedDateTime.now(),s.state())
         val wake=next.wakeAt
-        val delay=if((result.error || result.deferred) && rule.repeat) System.currentTimeMillis()+maxOf(15,rule.repeatMinutes)*60000L else wake
+        val delay=wake
         // Do not delay a new rule's due time for an earlier rule's retry.
         val nextRule=s.rules().mapNotNull{it.next(ZonedDateTime.now())?.toInstant()?.toEpochMilli()}.minOrNull()
         arm(c,listOfNotNull(delay?.takeIf{it!=Long.MAX_VALUE},nextRule,if(next.due && next.active?.key!=occ.key)System.currentTimeMillis()+1000 else null).minOrNull())
@@ -117,6 +116,6 @@ class BootReceiver:BroadcastReceiver(){
         val remaining=java.util.concurrent.atomic.AtomicInteger(2)
         val done:()->Unit={if(remaining.decrementAndGet()==0)pending.finish()}
         Schedule.evaluate(c,true,done)
-        RecordMonitor.sync(c,"Hệ thống khởi động / đổi cấu hình",reset=true,done=done)
+        RecordMonitor.sync(c,"Hệ thống khởi động / đổi cấu hình",reset=true,onlyWhenEnabled=true,done=done)
     }
 }

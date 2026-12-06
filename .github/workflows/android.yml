@@ -2,7 +2,7 @@ name: Android build
 on:
   push:
     branches: [main]
-    paths: ['app/**', '*.gradle.kts', 'gradle.properties', '.github/workflows/android.yml']
+    paths: ['app/**', '*.gradle.kts', 'gradle.properties', '.github/workflows/android.yml', 'tools/package_apk.py', 'tools/test_package_apk.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,8 +22,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Test, lint, build and verify APK
-        id: apk
+      - name: Test, lint and build APK
+        id: build
         shell: bash
         env:
           SA_KEYSTORE_B64: ${{ secrets.SA_KEYSTORE_B64 }}
@@ -49,24 +49,18 @@ jobs:
             kind=stable-signed-test
           fi
           gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-          version="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
-          [[ "$version" =~ ^[A-Za-z0-9.-]+$ ]]
-          name="samsung-automation-$version-$kind"
-          mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/$name.apk"
-          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
-          [[ -x "$signer" ]]
-          "$signer" verify --print-certs "dist/$name.apk" > dist/certificate.txt
-          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' dist/certificate.txt | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-          [[ "$actual" =~ ^[a-f0-9]{64}$ ]]
-          if [[ "$kind" == stable-signed-test ]]; then
-            expected="$(printf '%s' "$SA_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-            [[ "$actual" == "$expected" ]] || { echo "::error::APK certificate fingerprint mismatch"; exit 1; }
-          fi
-          (cd dist && sha256sum "$name.apk" > SHA256SUMS.txt)
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "APK signing type: $kind" >> "$GITHUB_STEP_SUMMARY"
-          echo "Certificate SHA-256: $actual" >> "$GITHUB_STEP_SUMMARY"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+      - name: Verify APK certificate and package artifact
+        id: apk
+        shell: bash
+        env:
+          SA_SIGNING_KIND: ${{ steps.build.outputs.kind }}
+          SA_CERT_SHA256: ${{ secrets.SA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          python3 -m unittest discover -s tools -p test_package_apk.py -v
+          python3 tools/package_apk.py
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.apk.outputs.name }}

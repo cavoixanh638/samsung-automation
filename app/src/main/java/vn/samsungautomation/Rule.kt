@@ -47,9 +47,9 @@ object Planner {
         if(active==null)return Plan(null,false,false,next)
         val same=state.key==active.key
         val initial=!same || !state.initialDone
-        val interval=active.rule.repeatMinutes*60000L
+        val interval=(if(same && state.deferred)maxOf(15,active.rule.repeatMinutes) else active.rule.repeatMinutes)*60000L
         val retryAt=if(same && active.rule.repeat) state.lastAttempt+interval else null
-        val due=!same || (same && state.deferred && retryDeferred) || (retryAt!=null && ms>=retryAt)
+        val due=!same || (same && state.deferred && retryDeferred && !active.rule.repeat) || (retryAt!=null && ms>=retryAt)
         val wake=listOfNotNull(next,retryAt?.takeIf{it>ms}).minOrNull()
         return Plan(active,due,initial || active.rule.restore,wake)
     }

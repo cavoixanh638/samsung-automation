@@ -22,6 +22,7 @@ object RecordMonitor {
     private fun pending(c:Context)=PendingIntent.getBroadcast(c,31,Intent(c,MonitorReceiver::class.java).setAction(ACTION),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun alarm(c:Context)=c.getSystemService(AlarmManager::class.java)
     private fun unregister(c:Context){
+        handler.post{debounce?.let{handler.removeCallbacks(it)};debounce=null}
         observer?.let{try{c.contentResolver.unregisterContentObserver(it)}catch(_:Exception){}}
         observer=null
     }

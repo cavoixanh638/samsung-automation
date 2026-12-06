@@ -48,6 +48,19 @@ class RuleTest {
         assertTrue(Planner.plan(listOf(rule),t.plusMinutes(1),state,true).due)
         assertTrue(Planner.plan(listOf(rule),t.plusMinutes(1),state,true).apply)
     }
+    @Test fun repeatErrorBackoffAndNextRule(){
+        val t=now.plusHours(1)
+        val first=r.copy(createdAt=at(now),repeatMinutes=1)
+        val p=Planner.plan(listOf(first),t,RunState())
+        val state=RunState(p.active!!.key,at(t),false,true)
+        val early=Planner.plan(listOf(first),t.plusMinutes(1),state,true)
+        assertFalse(early.due);assertEquals(at(t.plusMinutes(15)),early.wakeAt)
+        assertTrue(Planner.plan(listOf(first),t.plusMinutes(15),state).due)
+        val next=first.copy(id="next",minute=3,desired=false)
+        assertEquals(at(t.plusMinutes(3)),Planner.plan(listOf(first,next),t.plusMinutes(1),state).wakeAt)
+        assertEquals("next",Planner.plan(listOf(first,next),t.plusMinutes(3),state).active!!.rule.id)
+        assertTrue(Planner.plan(listOf(first,next),t.plusMinutes(3),state).due)
+    }
     @Test fun newRuleDoesNotRetroactivelyRun(){
         val rule=r.copy(createdAt=at(now.plusHours(2)))
         assertNull(Planner.plan(listOf(rule),now.plusHours(2),RunState()).active)
