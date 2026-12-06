@@ -63,3 +63,6 @@ P0 chứng minh khả thi read/write/verify trên Auto record calls; P1 tách ba
 - Quyền WRITE_SETTINGS/WRITE_SECURE_SETTINGS: https://developer.android.com/reference/android/Manifest.permission
 - AlarmManager, Doze, WorkManager: https://developer.android.com/develop/background-work/services/alarms ; https://developer.android.com/reference/android/app/AlarmManager
 - Foreground service: https://developer.android.com/develop/background-work/services/fgs
+
+## Cập nhật 0.3-alpha2
+Đã nhận kết quả đọc 0→1→0 của khóa system:record_calls_automatically_on_off trên SM-G780G. Bổ sung bước kiểm tra quyền ghi theo API Android công khai; chưa có kết quả ghi hay nghiệm thu thiết bị. Không kích hoạt tự động. Xem BACKGROUND_TEST.md.

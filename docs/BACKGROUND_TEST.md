@@ -21,3 +21,10 @@ Mở app → tab Call settings hiển thị Chưa xác minh; không đòi Access
 
 ## Đường lui
 Bản 0.2 còn trong lịch sử Git; không tự fallback. Nếu bản 0.3 không tìm được backend hợp lệ, người dùng quyết định có tiếp tục dùng 0.2 hoặc bỏ hỗ trợ mục này. Không thay đổi firmware/CSC, không root, không sửa app Phone.
+
+## 0.3-alpha2 — dữ liệu thiết bị và thử ghi
+- [x] Báo cáo chỉ đọc trên SM-G780G / Android 13 / Phone 14.7.60 / Telephony UI 14.5.01.56: một ứng viên system:record_calls_automatically_on_off, 0→1→0; secure/global không có ứng viên.
+- [x] Viết luồng thử ghi thủ công dùng WRITE_SETTINGS, allowlist chính xác khóa + phiên bản thiết bị, không tạo khóa mới, không thao tác khi audio khác MODE_NORMAL, đọc lại và xác nhận UI. Không ghi tự động.
+- [ ] Xác nhận CI alpha2, cài APK.
+- [ ] Xác nhận quyền ghi thực tế, cả hai chiều, UI Samsung và tác dụng; hoàn nguyên. Khi lỗi thì dừng. Không giả định quyền ghi chỉ vì đọc được.
+- [ ] Sau khi quyền ghi và tác dụng được kiểm chứng, nối backend vào engine và nghiệm thu lịch/Repeat khi khóa màn hình.

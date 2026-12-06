@@ -9,3 +9,6 @@
 
 ## 0.3-alpha1
 Đã viết unit test BackgroundEngineTest và ProbeLogicTest; trạng thái build/test xem Actions. Chưa kiểm thử thiết bị Samsung. Không dùng kết quả fake backend để kết luận chỉnh được Auto record calls thật.
+
+## 0.3-alpha2
+Alpha1 workflow 47606564868 đã thành công. Kết quả thiết bị: một khóa tương quan 0→1→0. Alpha2 bổ sung RecordWriteGateTest và màn hình kiểm tra ghi thủ công; chưa có kết quả CI/thiết bị của alpha2.

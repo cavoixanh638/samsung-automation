@@ -54,7 +54,7 @@ class MainActivity:Activity(){
     private fun render(){
         val root=col().apply{setBackgroundColor(Color.rgb(245,247,250));setPadding(dp(16),dp(10),dp(16),dp(8))}
         root.addView(text("Samsung Automation",24f,true))
-        small(root,"Call settings · Background · 0.3-alpha")
+        small(root,"Call settings · Background · 0.3-alpha2")
         val nav=row()
         listOf("Call settings","Lịch tự động","Lịch sử").forEachIndexed{i,name->
             val b=button(name){tab=i;render()}
@@ -75,7 +75,8 @@ class MainActivity:Activity(){
         val enabled=store.rules().count{it.enabled}
         small(primary,"$enabled lịch đã bật · ${if(store.paused)"Đang tạm dừng" else "Chờ backend được xác minh"}")
         primary.addView(button("Quản lý lịch ghi âm tự động"){tab=1;render()})
-        primary.addView(button("Kiểm tra khả năng chạy ngầm"){open(Intent(this,ProbeActivity::class.java))})
+        primary.addView(button("Thử quyền ghi Auto record calls"){open(Intent(this,RecordWriteTestActivity::class.java))})
+        primary.addView(button("Chẩn đoán chỉ đọc"){open(Intent(this,ProbeActivity::class.java))})
         small(primary,"Ứng dụng chỉ quản lý công tắc ghi âm có sẵn. Không truy cập tệp hoặc nội dung cuộc gọi.")
         section("Quyền và chẩn đoán")
         val permissions=card(body)
@@ -89,7 +90,7 @@ class MainActivity:Activity(){
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             permissions.addView(button("Cho phép thông báo kết quả"){requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),12)})
         permissions.addView(button("Cài đặt tối ưu pin"){open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))})
-        small(permissions,"Repeat ngắn có thể bị Android trì hoãn. Bản này tạm chặn thực thi khi chưa xác định được backend trên thiết bị.")
+        small(permissions,"Repeat ngắn có thể bị Android trì hoãn. Đã tìm thấy khóa ứng viên trên SM-G780G. Kiểm tra quyền ghi và đối chiếu công tắc Samsung trước khi mở khóa lịch tự động.")
         section("Các mục Call settings khác")
         val other=card(body)
         val names=listOf("Block numbers","Bixby text call","Call background","Caller information","Call alerts and ringtone","Answering and ending calls","Quick decline messages","Call display while using apps","Wi-Fi Calling","Voicemail")
