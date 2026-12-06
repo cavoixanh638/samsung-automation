@@ -17,3 +17,5 @@ Alpha1 workflow 47606564868 đã thành công. Kết quả thiết bị: một k
 Đã viết ObservationLogicTest, BackupCodecTest và giữ các test engine/Planner. Kết quả CI và thiết bị cần xác nhận. Workflow có chế độ ký ổn định tùy secrets, chưa cấu hình khóa thật.
 
 Run 47646001706: BUILD SUCCESSFUL (49 tasks), hậu xử lý artifact thất bại, chỉ test reports được tải lên. Đã tách package và viết test hồi quy cho package/backoff. Không công bố APK cho đến khi xác minh artifact của commit mới.
+
+Run 47646740126: Gradle BUILD SUCCESSFUL, 4 Python tests pass; packaging fail do định dạng apksigner 37.0.0 `V2 Signer:`. Sửa parser và thêm test hồi quy định dạng log thật. Chưa công bố APK trước khi CI mới xác minh.

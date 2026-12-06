@@ -14,3 +14,5 @@
 
 ## Rà soát CI lần 7
 Run 47646001706: Gradle test/lint/assembleDebug báo BUILD SUCCESSFUL, nhưng bước hậu xử lý thoát mã 1 không đủ thông tin xác định chính xác lệnh lỗi; không có APK artifact. Tách test/build khỏi package; metadata Gradle xác định version/APK, apksigner kiểm chứng và báo lỗi rõ, có unit test Python. Sửa backoff Repeat khi đọc lỗi, giữ lịch kế tiếp không trễ, không đọc tự động khi giám sát tắt lúc boot. Chờ CI lần mới; chưa nghiệm thu Samsung.
+
+Run 47646740126: Gradle test/lint/build thành công, 4 Python tests đạt, apksigner 37.0.0 xác minh APK nhưng in `V2 Signer: certificate SHA-256 digest: ...` (định dạng mới), parser cũ từ chối. Sửa parser nhận định dạng cũ/mới, vẫn từ chối nhiều signer/conflict; thêm test hồi quy với log thật. CI mới chưa xác minh. ADB Windows chạy được nhưng adb devices chưa phát hiện thiết bị; chưa thử quyền ghi.

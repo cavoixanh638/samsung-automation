@@ -28,11 +28,31 @@ def sdk_signer():
 
 
 def fingerprint(output):
-    matches = re.findall(r"^\s*Signer\s+#\s*\d+\s+certificate\s+SHA-256\s+digest\s*:\s*([a-fA-F0-9:]+)\s*$",
-                         output, re.MULTILINE | re.IGNORECASE)
-    if len(matches) != 1:
-        raise ValueError("Expected exactly one signer certificate SHA-256 in apksigner output")
-    return normalize_fingerprint(matches[0])
+    # Older build-tools print "Signer #1"; build-tools 37 prints "V2 Signer".
+    pattern = re.compile(
+        r"^[ \t]*(?P<label>(?:V\d+(?:\.\d+)?[ \t]+)?Signer(?:[ \t]+#[ \t]*\d+)?)[ \t]*:?[ \t]+certificate[ \t]+SHA-256[ \t]+digest[ \t]*:[ \t]*(?P<digest>[a-fA-F0-9:]+)[ \t\r]*$",
+        re.MULTILINE | re.IGNORECASE,
+    )
+    matches = list(pattern.finditer(output))
+    if not matches:
+        raise ValueError("No signer certificate SHA-256 in apksigner output")
+    # Permit the same certificate reported once for each signing scheme;
+    # reject multiple signers, conflicting certs or repeated scheme entries.
+    schemes = set()
+    digests = set()
+    for match in matches:
+        label = match.group("label").lower()
+        number = re.search(r"#\s*(\d+)", label)
+        if number and number.group(1) != "1":
+            raise ValueError("Unexpected additional APK signer")
+        scheme = label.split()[0] if label.startswith("v") else "legacy"
+        if scheme in schemes:
+            raise ValueError("Multiple signer entries for one signing scheme")
+        schemes.add(scheme)
+        digests.add(normalize_fingerprint(match.group("digest")))
+    if len(digests) != 1:
+        raise ValueError("Conflicting APK signer certificates")
+    return digests.pop()
 
 
 def normalize_fingerprint(value):
