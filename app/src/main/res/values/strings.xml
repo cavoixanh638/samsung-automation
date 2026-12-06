@@ -1,5 +1,1 @@
-<resources>
-<string name="app_name">Samsung Automation</string>
-<string name="access_name">Samsung Automation – Record calls</string>
-<string name="access_description">Khi bạn thiết lập lịch, ứng dụng chỉ đọc và chỉnh công tắc Auto record calls trong Samsung Phone. Có thể mở Call settings khi bạn cho phép. Không đọc nhật ký, nội dung hoặc tệp ghi âm cuộc gọi. Không vượt qua khóa máy hoặc xác nhận ghi âm.</string>
-</resources>
+<resources><string name="app_name">Samsung Automation</string></resources>

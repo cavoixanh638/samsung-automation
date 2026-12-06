@@ -6,3 +6,6 @@
 - Android build, lint, unit tests bản cập nhật: xem Actions theo commit mới nhất; không ghi nhận thành công nếu chưa có kết quả.
 - Chưa có thiết bị Samsung để xác minh UI thật. Android emulator chuẩn không có Samsung Phone/One UI.
 - Mỗi bản APK debug có thể dùng khóa ký tạm khác nhau trên CI. Nếu cập nhật APK báo xung đột chữ ký, chưa nên gỡ bản cũ nếu cần giữ lịch sử. Cần khóa ký phát hành do chủ dự án quản lý để nâng cấp ổn định; không lưu khóa bí mật trong repo public.
+
+## 0.3-alpha1
+Đã viết unit test BackgroundEngineTest và ProbeLogicTest; trạng thái build/test xem Actions. Chưa kiểm thử thiết bị Samsung. Không dùng kết quả fake backend để kết luận chỉnh được Auto record calls thật.

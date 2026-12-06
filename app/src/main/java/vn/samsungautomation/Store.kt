@@ -31,27 +31,32 @@ class Store(context:Context) {
     var paused:Boolean
         get()=prefs.getBoolean("paused",false)
         set(v){prefs.edit().putBoolean("paused",v).apply()}
-    var autoOpen:Boolean
-        get()=prefs.getBoolean("autoOpen",false)
-        set(v){prefs.edit().putBoolean("autoOpen",v).apply()}
+    @Synchronized fun migrateBackground() {
+        migrate()
+        if(prefs.getBoolean("backgroundMigrated",false))return
+        prefs.edit().putBoolean("backgroundMigrated",true).remove("autoOpen").putBoolean("paused",true)
+            .remove("runKey").remove("attempt").remove("initialDone").remove("deferred")
+            .putString("status","Chờ xác minh backend chạy ngầm").apply()
+    }
+    fun setStatus(message:String){prefs.edit().putString("status",message).apply()}
     var consent:Boolean
         get()=prefs.getBoolean("consent",false)
         set(v){prefs.edit().putBoolean("consent",v).apply()}
     fun lastCheck()=prefs.getLong("lastCheck",0)
     fun status()=prefs.getString("status","Chưa kiểm tra").orEmpty()
     fun history()=parseArray("history")
-    fun record(rule:Rule,result:CheckResult,source:String) {
+    @Synchronized fun record(rule:Rule,result:CheckResult,source:String) {
         val now=System.currentTimeMillis()
         prefs.edit().putLong("lastCheck",now).putString("status",result.status).apply()
         if(!result.error && !result.deferred && result.actual==rule.desired)return
         val old=history()
-        val item=JSONObject().put("time",now).put("firstTime",now).put("actual",result.actual?:JSONObject.NULL).put("desired",rule.desired).put("after",result.after?:JSONObject.NULL).put("result",result.status).put("source",source).put("error",result.error || result.deferred).put("count",1)
+        val item=JSONObject().put("time",now).put("firstTime",now).put("actual",result.actual?:JSONObject.NULL).put("desired",rule.desired).put("after",result.after?:JSONObject.NULL).put("result",result.status).put("source",source).put("backend",result.backend).put("error",result.error || result.deferred).put("count",1)
         val prev=old.optJSONObject(0)
-        val sameError=prev!=null && result.actual==null && prev.isNull("actual") && prev.optString("result")==result.status && prev.optBoolean("desired")==rule.desired
+        val sameError=prev!=null && result.actual==null && prev.isNull("actual") && prev.optString("result")==result.status && prev.optString("backend")==result.backend && prev.optBoolean("desired")==rule.desired
         if(sameError && prev!=null) { item.put("firstTime",prev.optLong("firstTime",prev.optLong("time",now)));item.put("count",prev.optInt("count",1)+1) }
         val next=JSONArray().put(item)
         for(i in (if(sameError)1 else 0) until minOf(old.length(),if(sameError)500 else 499))next.put(old.getJSONObject(i))
         prefs.edit().putString("history",next.toString()).apply()
     }
-    fun clearHistory(){prefs.edit().remove("history").apply()}
+    @Synchronized fun clearHistory(){prefs.edit().remove("history").apply()}
 }

@@ -62,4 +62,4 @@ fun decide(actual:Boolean?, desired:Boolean, restore:Boolean):Decision = when {
     restore->Decision.CHANGE
     else->Decision.OBSERVE
 }
-data class CheckResult(val actual:Boolean?,val after:Boolean?,val status:String,val deferred:Boolean=false,val error:Boolean=false)
+data class CheckResult(val actual:Boolean?,val after:Boolean?,val status:String,val deferred:Boolean=false,val error:Boolean=false,val backend:String="Background")

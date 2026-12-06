@@ -13,7 +13,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.telecom.TelecomManager
 import android.view.View
 import android.widget.*
 import java.text.DateFormat
@@ -30,7 +29,7 @@ class MainActivity:Activity(){
     private val ink=Color.rgb(25,33,46)
     private val muted=Color.rgb(86,94,108)
     private val dayNames=listOf("T2","T3","T4","T5","T6","T7","CN")
-    override fun onCreate(b:Bundle?){super.onCreate(b);store=Store(this);store.migrate();tab=b?.getInt("tab")?:0;render()}
+    override fun onCreate(b:Bundle?){super.onCreate(b);store=Store(this);store.migrateBackground();tab=b?.getInt("tab")?:0;render()}
     override fun onSaveInstanceState(b:Bundle){super.onSaveInstanceState(b);b.putInt("tab",tab)}
     override fun onResume(){super.onResume();if(::store.isInitialized){Schedule.evaluate(this);render()}}
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
@@ -55,7 +54,7 @@ class MainActivity:Activity(){
     private fun render(){
         val root=col().apply{setBackgroundColor(Color.rgb(245,247,250));setPadding(dp(16),dp(10),dp(16),dp(8))}
         root.addView(text("Samsung Automation",24f,true))
-        small(root,"Call settings · Offline")
+        small(root,"Call settings · Background · 0.3-alpha")
         val nav=row()
         listOf("Call settings","Lịch tự động","Lịch sử").forEachIndexed{i,name->
             val b=button(name){tab=i;render()}
@@ -74,29 +73,23 @@ class MainActivity:Activity(){
         val primary=card(body)
         primary.addView(text("Auto record calls",19f,true))
         val enabled=store.rules().count{it.enabled}
-        small(primary,"$enabled lịch đang bật · ${if(store.paused)"Đang tạm dừng" else "Sẵn sàng"}")
+        small(primary,"$enabled lịch đã bật · ${if(store.paused)"Đang tạm dừng" else "Chờ backend được xác minh"}")
         primary.addView(button("Quản lý lịch ghi âm tự động"){tab=1;render()})
-        primary.addView(button("Mở Call settings của Samsung"){open(Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS))})
+        primary.addView(button("Kiểm tra khả năng chạy ngầm"){open(Intent(this,ProbeActivity::class.java))})
         small(primary,"Ứng dụng chỉ quản lý công tắc ghi âm có sẵn. Không truy cập tệp hoặc nội dung cuộc gọi.")
         section("Quyền và chẩn đoán")
         val permissions=card(body)
-        permissions.addView(text(if(RecordSettingsService.instance!=null)"Accessibility: Đã kết nối" else "Accessibility: Chưa kết nối",16f,true))
-        permissions.addView(button("Cài đặt Accessibility"){open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
+        val health=BackendRegistry.recordCalls.health()
+        permissions.addView(text("Backend: "+health.message,16f,true))
+        small(permissions,"Đọc: "+if(health.canRead)"Có" else "Chưa xác minh")
+        small(permissions,"Chỉnh: "+if(health.canWrite)"Có" else "Chưa xác minh")
+        small(permissions,"Không sử dụng Accessibility; không tự mở Phone, không đánh thức màn hình.")
         permissions.addView(text(if(Schedule.exact(this))"Hẹn giờ: Đã cấp quyền chính xác" else "Hẹn giờ: Chưa cấp quyền chính xác"))
         if(Build.VERSION.SDK_INT>=31 && !Schedule.exact(this))permissions.addView(button("Cho phép hẹn giờ chính xác"){open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+packageName)))})
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             permissions.addView(button("Cho phép thông báo kết quả"){requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),12)})
         permissions.addView(button("Cài đặt tối ưu pin"){open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))})
-        val auto=Switch(this).apply{text="Cho phép tự mở Call settings khi đến lịch";isChecked=store.autoOpen}
-        permissions.addView(auto)
-        auto.setOnCheckedChangeListener{_,v->
-            if(v && !store.autoOpen){
-                AlertDialog.Builder(this).setTitle("Cho phép mở màn hình cài đặt?")
-                    .setMessage("Đến giờ, ứng dụng có thể mở Call settings trên màn hình đã mở khóa. Không tự mở khóa, không tự chấp nhận điều khoản ghi âm. Nếu đang gọi, thao tác sẽ được hoãn.")
-                    .setNegativeButton("Hủy"){_,_->auto.isChecked=false}.setPositiveButton("Cho phép"){_,_->store.autoOpen=true;Schedule.evaluate(this,true)}.setOnCancelListener{auto.isChecked=false}.show()
-            }else store.autoOpen=v
-        }
-        small(permissions,"Repeat ngắn có thể bị Android trì hoãn. Nếu Samsung không cho mở trực tiếp, hãy mở Phone → Settings → Record calls.")
+        small(permissions,"Repeat ngắn có thể bị Android trì hoãn. Bản này tạm chặn thực thi khi chưa xác định được backend trên thiết bị.")
         section("Các mục Call settings khác")
         val other=card(body)
         val names=listOf("Block numbers","Bixby text call","Call background","Caller information","Call alerts and ringtone","Answering and ending calls","Quick decline messages","Call display while using apps","Wi-Fi Calling","Voicemail")
@@ -105,13 +98,14 @@ class MainActivity:Activity(){
     private fun schedules(){
         section("Lịch tự động")
         val status=card(body)
-        val pause=Switch(this).apply{text="Tạm dừng toàn bộ lịch";isChecked=store.paused}
+        val pause=Switch(this).apply{text="Tạm dừng toàn bộ lịch";isChecked=store.paused;isEnabled=BackendRegistry.recordCalls.health().canRead}
         status.addView(pause)
         pause.setOnCheckedChangeListener{_,v->store.paused=v;if(v)Schedule.cancel(this)else Schedule.evaluate(this,true);render()}
         val p=Schedule.current(this)
         status.addView(text("Trạng thái: "+store.status(),16f,true))
+        if(!BackendRegistry.recordCalls.health().canRead)small(status,"Các lịch được giữ nguyên. Chưa chạy tự động vì chưa xác minh quyền đọc/ghi Auto record calls.")
         p.active?.let{small(status,"Lịch đang duy trì: "+time(it.rule)+" · "+if(it.rule.desired)"Bật" else "Tắt")}
-        small(status,if(store.paused)"Lịch đang tạm dừng" else if(p.due)"Có lượt kiểm tra đến hạn" else p.wakeAt?.let{"Lần kiểm tra/hẹn tiếp theo: "+format(it)}?:"Chưa có lịch")
+        small(status,if(!BackendRegistry.recordCalls.health().canRead)"Chưa có lần chạy tự động: chờ xác minh backend" else if(store.paused)"Lịch đang tạm dừng" else if(p.due)"Có lượt kiểm tra đến hạn" else p.wakeAt?.let{"Lần kiểm tra/hẹn tiếp theo: "+format(it)}?:"Chưa có lịch")
         if(store.lastCheck()>0)small(status,"Kiểm tra gần nhất: "+format(store.lastCheck()))
         status.addView(button("Làm mới"){Schedule.evaluate(this,true);render()})
         body.addView(button("+ Thêm lịch"){edit(null)})
@@ -130,8 +124,8 @@ class MainActivity:Activity(){
                 else save(replacement)
             }
             val actions=row()
-            listOf("Sửa" to {edit(r)},"Kiểm tra" to {Schedule.manual(this,r,false);render()},"Áp dụng" to {
-                confirmIfNeeded(r){Schedule.manual(this,r,true);render()}
+            listOf("Sửa" to {edit(r)},"Kiểm tra" to {Schedule.manual(this,r,false){runOnUiThread{if(!isFinishing && !isDestroyed)render()}}},"Áp dụng" to {
+                confirmIfNeeded(r){Schedule.manual(this,r,true){runOnUiThread{if(!isFinishing && !isDestroyed)render()}}}
             }).forEach{(label,action)->actions.addView(button(label,action),LinearLayout.LayoutParams(0,dp(48),1f))}
             c.addView(actions)
             c.addView(button("Xóa lịch"){AlertDialog.Builder(this).setMessage("Xóa lịch "+time(r)+"?").setNegativeButton("Hủy",null).setPositiveButton("Xóa"){_,_->store.saveRules(store.rules().filter{it.id!=r.id});Schedule.evaluate(this);render()}.show()})
@@ -215,7 +209,7 @@ class MainActivity:Activity(){
             c.addView(text("Sau kiểm tra: "+value(o,"after"),14f))
             c.addView(text(o.optString("result"),14f,true,if(error)Color.rgb(156,49,45)else Color.rgb(24,113,75)))
             val count=o.optInt("count",1)
-            small(c,o.optString("source","Lịch hẹn")+(if(count>1)" · Lặp $count lần · Từ "+format(o.optLong("firstTime")) else ""))
+            small(c,o.optString("source","Lịch hẹn")+" · "+o.optString("backend","Phiên bản cũ")+(if(count>1)" · Lặp $count lần · Từ "+format(o.optLong("firstTime")) else ""))
         }
         if(visible==0)small(body,"Chưa có bản ghi phù hợp")
         small(body,"Lưu tối đa 500 bản ghi trên thiết bị. Thời gian là lúc phát hiện/kiểm tra, không phải lúc người khác thực sự chỉnh. Không xác định người đã chỉnh.")

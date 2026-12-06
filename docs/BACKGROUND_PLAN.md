@@ -1,5 +1,5 @@
 # Kế hoạch v0.3 — Background Mode
-Ngày 06/12/2026. Trạng thái: kế hoạch; chưa triển khai mã mới, chưa xác minh điều khiển trực tiếp trên Samsung thật.
+Ngày 06/12/2026. Trạng thái: v0.3-alpha1 đã triển khai khung chạy nền, bỏ Accessibility và thêm chẩn đoán chỉ đọc. Chưa xác minh đường đọc/ghi Auto record calls trên Samsung thật; chưa tích hợp backend ghi. Xem [BACKGROUND_TEST.md](BACKGROUND_TEST.md).
 
 ## 1. Mục tiêu và phạm vi
 - Samsung Automation chỉ quản lý Call settings của Samsung Phone; ưu tiên Record calls → Auto record calls (bật/tắt), sau khi được người dùng cho phép và đáp ứng điều kiện ghi âm.

@@ -1,23 +1,16 @@
-# Samsung Automation
+# Samsung Automation — 0.3.0-alpha1
 
-Ứng dụng Android offline dành riêng cho Samsung Phone → Call settings. Phiên bản 0.2 tập trung vào **Record calls → Auto record calls**, điều chỉnh công tắc ghi âm có sẵn, không tự ghi âm. Không có quyền Internet, microphone, danh bạ, lịch sử cuộc gọi hoặc lưu trữ tệp ghi âm.
+Ứng dụng offline chuyên Call settings của Samsung. Ưu tiên Record calls → Auto record calls. Bản 0.3-alpha đã bỏ cơ chế Accessibility và không tự mở Phone hoặc bật màn hình trong lịch/Repeat/kiểm tra ngay. **Chưa có backend Samsung được xác minh để đọc và chỉnh Auto record calls. Vì vậy thực thi tự động tạm khóa, không tuyên bố tính năng đã hoạt động.**
 
-## Sử dụng
-1. Cài APK debug được xuất từ [GitHub Actions](https://github.com/cavoixanh638/samsung-automation/actions).
-2. Mở ứng dụng, cấp Accessibility. Android có thể yêu cầu cho phép Restricted settings khi cài ngoài cửa hàng.
-3. Cấp quyền hẹn giờ chính xác nếu muốn, cho phép thông báo kết quả.
-4. Tạo một hoặc nhiều lịch bật/tắt Auto record calls; chọn ngày, giờ, Repeat và chế độ tự khôi phục/chỉ giám sát.
-5. Có thể bật tùy chọn cho phép tự mở Call settings. Nếu intent mở trực tiếp không hoạt động, ứng dụng thử mở Samsung Phone (không gọi điện) rồi tìm menu More options → Settings. Nếu không nhận diện được thì mở Record calls hoặc Auto record calls thủ công.
-6. Kiểm tra/Áp dụng ngay từng lịch, xem lịch sử và trạng thái.
+## Bước xác minh trên điện thoại
+Cài APK alpha từ [Actions](https://github.com/cavoixanh638/samsung-automation/actions) sau khi build đạt. Mở tab Call settings → Kiểm tra khả năng chạy ngầm. Tự đặt công tắc Auto record calls Tắt, quay về app và chụp trạng thái 1; tự đặt Bật, chụp 2; tự đặt Tắt, chụp 3. Hoàn nguyên trạng thái ban đầu. Chỉ bật ghi âm khi đã đáp ứng yêu cầu thông báo/đồng ý và xác nhận Samsung. Sao chép báo cáo gửi cho người phát triển nếu muốn. App chỉ đọc Settings provider mà Android cho phép, lọc khóa liên quan ghi âm và giá trị đơn giản; không đọc file riêng của Phone, số điện thoại, bản ghi, không gửi mạng. Không tìm thấy khóa không đồng nghĩa chắc chắn không có API khác.
 
-## Phạm vi
-- Lịch mới chỉ bắt đầu từ giờ hẹn tiếp theo, không chạy hồi tố trước ngày tạo. Lịch có giờ gần nhất đã đến thắng; Repeat duy trì đến khi lịch tiếp theo đến hoặc bị tắt.
-- Lần hẹn đầu tiên đặt giá trị, Repeat đọc và so sánh, chỉ chỉnh nếu sai và được phép. Nhật ký ghi giá trị trước/sau, thời điểm phát hiện, trạng thái lỗi. Không xác định danh tính người chỉnh.
-- Có thể tự điều hướng màn hình Samsung bằng nhãn chính xác, không dùng tọa độ. Đường dẫn/selector là giả thuyết dựa trên tài liệu Samsung, phải kiểm thử trên thiết bị.
-- Nếu khóa máy/tắt màn hình/đang gọi, hoãn; không tự vượt khóa. Khi có xác nhận Samsung, dừng và yêu cầu người dùng thao tác. Không làm im thông báo ghi âm. Chỉ sử dụng trên thiết bị có quyền quản lý, tuân thủ yêu cầu thông báo/đồng ý.
-- Android có thể trì hoãn lịch, kể cả khi có exact alarm; không cam kết Repeat chính xác từng phút. Không bảo đảm tự chạy khi bị Force stop.
-- Các mục Call settings ngoài Auto record calls được liệt kê theo ảnh người dùng, chưa triển khai. Không truy cập danh sách bản ghi.
-- Bản 0.2 chưa xác minh thiết bị Samsung thật; xem [kế hoạch](docs/PLAN.md) và [kịch bản nghiệm thu](docs/DEVICE_TEST.md).
+## Kiến trúc
+- BackgroundEngine + CallSettingBackend: read/compare/write/readback; từ chối ghi nếu chưa xác định được quyền/trạng thái. Backend production hiện là UnverifiedRecordBackend, fake chỉ trong unit test.
+- Schedule: AlarmManager, executor một luồng, goAsync cho receiver, migration giữ lịch/lịch sử nhưng tạm dừng các lịch cũ. Không dùng Accessibility hoặc Shizuku chưa xác minh.
+- Nếu backend được chứng minh hợp lệ, tích hợp riêng cho đúng model/firmware. Không bypass xác nhận, giới hạn vùng, khóa màn hình hay thông báo ghi âm.
+- Repeat phút/giờ, nhiều lịch, lịch sử giữ nguyên; exact alarm/Doze vẫn có giới hạn. Các Call settings khác chưa triển khai.
 
 ## Build
-JDK 17, Gradle 8.9, Android SDK 35. Chạy gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug. Workflow tự chạy khi đẩy mã nguồn lên main và lưu APK nếu thành công.
+JDK 17, Gradle 8.9, Android SDK 35. gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug.
+[Roadmap](docs/BACKGROUND_PLAN.md) · [Kiểm thử chạy nền](docs/BACKGROUND_TEST.md) · [GitHub Actions](https://github.com/cavoixanh638/samsung-automation/actions)
