@@ -12,3 +12,6 @@
 
 ## 0.3-alpha2
 Alpha1 workflow 47606564868 đã thành công. Kết quả thiết bị: một khóa tương quan 0→1→0. Alpha2 bổ sung RecordWriteGateTest và màn hình kiểm tra ghi thủ công; chưa có kết quả CI/thiết bị của alpha2.
+
+## Alpha3
+Đã viết ObservationLogicTest, BackupCodecTest và giữ các test engine/Planner. Kết quả CI và thiết bị cần xác nhận. Workflow có chế độ ký ổn định tùy secrets, chưa cấu hình khóa thật.

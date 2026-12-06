@@ -66,3 +66,6 @@ P0 chứng minh khả thi read/write/verify trên Auto record calls; P1 tách ba
 
 ## Cập nhật 0.3-alpha2
 Đã nhận kết quả đọc 0→1→0 của khóa system:record_calls_automatically_on_off trên SM-G780G. Bổ sung bước kiểm tra quyền ghi theo API Android công khai; chưa có kết quả ghi hay nghiệm thu thiết bị. Không kích hoạt tự động. Xem BACKGROUND_TEST.md.
+
+## Alpha3
+Tách giám sát chỉ đọc khỏi quyền ghi; các thay đổi alpha3 và tiêu chí nghiệm thu trong [ALPHA3_TEST.md](ALPHA3_TEST.md). Không làm phát sinh quyền ghi hoặc Shizuku khi chưa có kết quả ADB.

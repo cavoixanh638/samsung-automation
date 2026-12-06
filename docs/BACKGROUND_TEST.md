@@ -44,3 +44,5 @@ Bản 0.2 còn trong lịch sử Git; không tự fallback. Nếu bản 0.3 khô
 
 ## Alpha3 song song ADB
 Máy Windows đã có Platform Tools 37.0.1; dùng đường dẫn tuyệt đối hoặc PATH tạm theo phiên PowerShell, không cần tải thêm. Kết quả ADB trên điện thoại chưa có. Alpha3 triển khai đọc trên cấu hình đã quan sát, giám sát độc lập, ContentObserver + Repeat, lịch chỉ kiểm tra và lịch sử. Bỏ quyền WRITE_SETTINGS và màn hình thử ghi đã thất bại. Không tích hợp Shizuku khi chưa có kiểm chứng. Chưa nghiệm thu thiết bị, Doze, reboot, pin.
+
+Alpha3 bổ sung sao lưu/khôi phục lịch JSON, xuất CSV, cấu hình ký APK qua secrets và đối chiếu chứng thư. Chi tiết: [ALPHA3_TEST.md](ALPHA3_TEST.md), [SIGNING.md](SIGNING.md). Chưa có khóa ký ổn định thực tế hoặc kết quả nghiệm thu điện thoại alpha3.

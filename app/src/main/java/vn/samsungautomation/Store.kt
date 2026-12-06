@@ -73,6 +73,13 @@ class Store(context:Context) {
         if(enabled!=old.enabled)edit.remove("monitorBaseline").remove("monitorError")
         edit.apply()
     }
+    fun backupJson()=BackupCodec.encode(rules())
+    fun restoreRules(rules:List<Rule>){
+        paused=true
+        setState(RunState())
+        consent=false
+        saveRules(rules)
+    }
     fun monitorNextElapsed()=prefs.getLong("monitorNextElapsed",0)
     fun monitorNextWall()=prefs.getLong("monitorNextWall",0)
     fun setMonitorNext(elapsed:Long,wall:Long){prefs.edit().putLong("monitorNextElapsed",elapsed).putLong("monitorNextWall",wall).apply()}

@@ -22,11 +22,55 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Test, lint, build and verify APK
+        id: apk
+        shell: bash
+        env:
+          SA_KEYSTORE_B64: ${{ secrets.SA_KEYSTORE_B64 }}
+          SA_STORE_PASSWORD: ${{ secrets.SA_STORE_PASSWORD }}
+          SA_KEY_ALIAS: ${{ secrets.SA_KEY_ALIAS }}
+          SA_KEY_PASSWORD: ${{ secrets.SA_KEY_PASSWORD }}
+          SA_CERT_SHA256: ${{ secrets.SA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          unset SA_KEYSTORE_PATH
+          kind=debug
+          key="$RUNNER_TEMP/sa-ci-signing.jks"
+          trap 'rm -f "$key"' EXIT
+          if [[ -n "$SA_KEYSTORE_B64$SA_STORE_PASSWORD$SA_KEY_ALIAS$SA_KEY_PASSWORD$SA_CERT_SHA256" ]]; then
+            if [[ -z "$SA_KEYSTORE_B64" || -z "$SA_STORE_PASSWORD" || -z "$SA_KEY_ALIAS" || -z "$SA_KEY_PASSWORD" || -z "$SA_CERT_SHA256" ]]; then
+              echo "::error::Signing configuration is incomplete. Set all five repository secrets."
+              exit 1
+            fi
+            umask 077
+            printf '%s' "$SA_KEYSTORE_B64" | base64 --decode > "$key"
+            unset SA_KEYSTORE_B64
+            export SA_KEYSTORE_PATH="$key"
+            kind=stable-signed-test
+          fi
+          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+          version="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          [[ "$version" =~ ^[A-Za-z0-9.-]+$ ]]
+          name="samsung-automation-$version-$kind"
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/$name.apk"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          [[ -x "$signer" ]]
+          "$signer" verify --print-certs "dist/$name.apk" > dist/certificate.txt
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' dist/certificate.txt | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          [[ "$actual" =~ ^[a-f0-9]{64}$ ]]
+          if [[ "$kind" == stable-signed-test ]]; then
+            expected="$(printf '%s' "$SA_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+            [[ "$actual" == "$expected" ]] || { echo "::error::APK certificate fingerprint mismatch"; exit 1; }
+          fi
+          (cd dist && sha256sum "$name.apk" > SHA256SUMS.txt)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "APK signing type: $kind" >> "$GITHUB_STEP_SUMMARY"
+          echo "Certificate SHA-256: $actual" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: samsung-automation-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: ${{ steps.apk.outputs.name }}
+          path: dist/
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4

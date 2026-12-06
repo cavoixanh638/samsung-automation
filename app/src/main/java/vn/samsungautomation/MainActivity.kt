@@ -25,6 +25,7 @@ class MainActivity:Activity(){
     private lateinit var body:LinearLayout
     private var tab=0
     private var historyFilter=0
+    private val fileWorker=java.util.concurrent.Executors.newSingleThreadExecutor()
     private val accent=Color.rgb(35,100,187)
     private val ink=Color.rgb(25,33,46)
     private val muted=Color.rgb(86,94,108)
@@ -39,6 +40,7 @@ class MainActivity:Activity(){
             RecordMonitor.sync(this,"Mở ứng dụng",done={runOnUiThread{if(!isFinishing && !isDestroyed && tab==0)render()}})
         }
     }
+    override fun onDestroy(){fileWorker.shutdown();super.onDestroy()}
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     private fun rounded(fill:Int,stroke:Int=fill)=GradientDrawable().apply{setColor(fill);cornerRadius=dp(14).toFloat();setStroke(dp(1),stroke)}
     private fun text(s:String,size:Float=16f,bold:Boolean=false,color:Int=ink)=TextView(this).apply{
@@ -138,7 +140,7 @@ class MainActivity:Activity(){
     private fun schedules(){
         section("Lịch tự động")
         val status=card(body)
-        val pause=Switch(this).apply{text="Tạm dừng toàn bộ lịch";isChecked=store.paused;isEnabled=BackendRegistry.recordCalls(this@MainActivity).health().canRead}
+        val pause=Switch(this).apply{text="Tạm dừng toàn bộ lịch";isChecked=store.paused;isEnabled=BackendRegistry.recordCalls(this@MainActivity).health().canRead || !store.paused}
         status.addView(pause)
         pause.setOnCheckedChangeListener{_,v->store.paused=v;if(v)Schedule.cancel(this)else Schedule.evaluate(this,true);render()}
         val p=Schedule.current(this)
@@ -170,6 +172,8 @@ class MainActivity:Activity(){
             c.addView(button("Xóa lịch"){AlertDialog.Builder(this).setMessage("Xóa lịch "+time(r)+"?").setNegativeButton("Hủy",null).setPositiveButton("Xóa"){_,_->store.saveRules(store.rules().filter{it.id!=r.id});Schedule.evaluate(this);render()}.show()})
         }
         small(body,"Lịch có giờ gần nhất đã đến sẽ được ưu tiên. Khi lịch tiếp theo đến hạn, Repeat của lịch trước kết thúc. Lịch mới bắt đầu từ lần hẹn kế tiếp. Bản này không ghi cài đặt.")
+        body.addView(button("Sao lưu lịch hẹn (JSON)"){createFile("application/json","samsung-automation-rules.json",41)})
+        body.addView(button("Khôi phục lịch hẹn từ JSON"){openBackup()})
     }
     private fun save(r:Rule){
         store.saveRules(store.rules().filter{it.id!=r.id}+r)
@@ -251,6 +255,47 @@ class MainActivity:Activity(){
         if(visible==0)small(body,"Chưa có bản ghi phù hợp")
         small(body,"Lưu tối đa 500 bản ghi trên thiết bị. Thời gian là lúc phát hiện/kiểm tra, không phải lúc người khác thực sự chỉnh. Không xác định người đã chỉnh.")
         body.addView(button("Làm mới lịch sử"){render()})
+        body.addView(button("Xuất toàn bộ lịch sử CSV"){createFile("text/csv","samsung-automation-history.csv",42)})
         body.addView(button("Xóa lịch sử"){AlertDialog.Builder(this).setMessage("Xóa toàn bộ lịch sử lưu trên máy?").setNegativeButton("Hủy",null).setPositiveButton("Xóa"){_,_->store.clearHistory();render()}.show()})
     }
+    private fun createFile(mime:String,name:String,request:Int){
+        try{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,name),request)}
+        catch(_:Exception){Toast.makeText(this,"Không mở được trình chọn tệp",Toast.LENGTH_LONG).show()}
+    }
+    private fun openBackup(){
+        try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json"),43)}
+        catch(_:Exception){Toast.makeText(this,"Không mở được trình chọn tệp",Toast.LENGTH_LONG).show()}
+    }
+    private fun toast(s:String){runOnUiThread{if(!isFinishing && !isDestroyed)Toast.makeText(this,s,Toast.LENGTH_LONG).show()}}
+    @Deprecated("Legacy Activity result for standalone Android UI")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(resultCode!=RESULT_OK || requestCode !in 41..43)return
+        val uri=data?.data?:return
+        fileWorker.execute{
+            try{
+                if(requestCode==43){
+                    val bytes=contentResolver.openInputStream(uri)?.use{input->
+                        val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(4096)
+                        while(true){
+                            val n=input.read(buffer);if(n<0)break;if(n==0)continue
+                            require(out.size()+n<=BackupCodec.MAX_BYTES);out.write(buffer,0,n)
+                        }
+                        out.toByteArray()
+                    }?:error("No input")
+                    val rules=BackupCodec.decode(bytes.toString(Charsets.UTF_8))
+                    runOnUiThread{
+                        if(!isFinishing && !isDestroyed)AlertDialog.Builder(this).setTitle("Khôi phục ${rules.size} lịch?")
+                            .setMessage("Thay thế danh sách lịch hiện tại. Lịch được tạm dừng sau khôi phục; lịch sử vẫn giữ nguyên.")
+                            .setNegativeButton("Hủy",null).setPositiveButton("Khôi phục"){_,_->store.restoreRules(rules);Schedule.cancel(this);render()}.show()
+                    }
+                }else{
+                    val content=if(requestCode==41)store.backupJson() else BackupCodec.historyCsv(store.history())
+                    contentResolver.openOutputStream(uri,"wt")?.use{it.write(content.toByteArray(Charsets.UTF_8))}?:error("No output")
+                    toast("Đã lưu tệp")
+                }
+            }catch(_:Exception){toast("Không thể xử lý tệp; kiểm tra định dạng, kích thước và quyền truy cập")}
+        }
+    }
+
 }
