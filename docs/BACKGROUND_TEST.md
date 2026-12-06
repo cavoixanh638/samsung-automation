@@ -28,3 +28,9 @@ Bản 0.2 còn trong lịch sử Git; không tự fallback. Nếu bản 0.3 khô
 - [ ] Xác nhận CI alpha2, cài APK.
 - [ ] Xác nhận quyền ghi thực tế, cả hai chiều, UI Samsung và tác dụng; hoàn nguyên. Khi lỗi thì dừng. Không giả định quyền ghi chỉ vì đọc được.
 - [ ] Sau khi quyền ghi và tác dụng được kiểm chứng, nối backend vào engine và nghiệm thu lịch/Repeat khi khóa màn hình.
+
+## Kết quả thiết bị alpha2 (06/12/2026)
+- SM-G780G / Android 13 / Samsung Phone 14.7.60 / Telephony UI 14.5.01.56. Gate model/version: true, WRITE_SETTINGS: true.
+- Bốn lần thử 0→1 đều ném IllegalArgumentException; readback 0; UI không thay đổi theo người dùng. Nhãn lỗi là diễn giải của app, không phải nguyên văn thông báo exception từ SettingsProvider.
+- Kết luận: backend WRITE_SETTINGS thông thường không ghi được khóa này trên thiết bị đã thử. Không lặp lại, không hạ target SDK để né hạn chế. Lịch ghi vẫn khóa.
+- Bước nghiên cứu tiếp: kiểm tra tính khả thi với ADB được chủ thiết bị chủ động cấp quyền, chỉ đúng khóa đã quan sát, thử có kiểm soát khi không có cuộc gọi, tuân thủ điều khoản và thông báo/đồng ý ghi âm, hoàn nguyên trạng thái ban đầu; nếu bị từ chối thì dừng. Shizuku chỉ xem xét nếu thử nghiệm ADB và tác dụng thực tế thành công; không root, không vượt xác nhận. Tách trạng thái chỉ đọc với chỉnh nền. Không có kết quả ADB/Shizuku hay khóa màn hình tại thời điểm ghi.
