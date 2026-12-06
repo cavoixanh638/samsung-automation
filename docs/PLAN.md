@@ -1,11 +1,16 @@
-# Kế hoạch
-1. Record calls: Auto record calls bật/tắt, lịch, repeat, lịch sử. Prototype: chỉ màn hình đang mở, kiểm chứng selector trên thiết bị.
-2. Xác minh đường dẫn vào Call settings và các mục con trên Samsung S20; chỉ thêm điều hướng có xác minh từng màn hình, không tự động vượt khóa hay xác nhận.
-3. Xem xét các chế độ auto record của Samsung sau khi có ảnh màn hình con và kiểm thử.
-4. Bổ sung từng mục theo ảnh gốc: Block numbers; Bixby text call; Record calls; Call background; Caller information; Call alerts and ringtone; Answering and ending calls; Quick decline messages; Call display while using apps; Wi-Fi Calling; Voicemail. Không mở rộng ngoài Call settings.
+# Kế hoạch và phạm vi
+## Giai đoạn 1 — Record calls
+- [x] Danh mục Call settings theo ảnh người dùng.
+- [x] Giao diện 3 tab, thêm/sửa/xóa/bật/tắt nhiều lịch, chọn ngày và giờ, Repeat phút/giờ, tạm dừng, kiểm tra và áp dụng ngay.
+- [x] Bộ lập lịch, logic ưu tiên, khôi phục sau reboot, theo dõi mở khóa, kiểm tra quyền exact alarm.
+- [x] Lịch sử offline trước/sau, thời gian phát hiện, bộ lọc và gộp lỗi lặp.
+- [x] Điều hướng thử nghiệm Call settings → Record calls → Auto record calls, selector EN/VI, chỉ bấm công tắc được xác định, kiểm tra lại, dừng khi khóa/gọi/xác nhận.
+- [x] Kiểm thử đơn vị logic lịch/Repeat/xung đột/hoãn và CI biên dịch.
+- [ ] Xác minh kết quả CI của bản cập nhật và APK.
+- [ ] Nghiệm thu Samsung One UI thật: intent, selector, quyền, hoạt động nền, giờ hẹn, unlock, reboot.
+- [ ] Xác minh lựa chọn đối tượng auto record nếu cần, không tự động quản lý bản ghi âm.
 
-## Trạng thái
-- Mã nguồn prototype và CI: đã viết, chờ kết quả build.
-- Unit test logic: đã viết, chưa xác nhận chạy.
-- Thiết bị Samsung: chưa kiểm thử.
-- Repeat 1–1440 phút là khoảng yêu cầu, Android có thể trì hoãn. Một lịch hằng ngày trong bản đầu; nhiều lịch là việc tiếp theo.
+## Giai đoạn sau
+Block numbers; Bixby text call; Call background; Caller information; Call alerts and ringtone; Answering and ending calls; Quick decline messages; Call display while using apps; Wi-Fi Calling; Voicemail. Chỉ bổ sung khi xác định rõ API hoặc giao diện và kiểm thử. Không thêm tính năng ngoài Call settings.
+
+Nguồn đối chiếu: https://www.samsung.com/sa_en/support/mobile-devices/how-to-use-the-call-recording-feature-on-your-samsung-galaxy-smartphone/ ; https://developer.android.com/reference/android/telecom/TelecomManager#ACTION_SHOW_CALL_SETTINGS ; https://developer.android.com/develop/background-work/services/alarms .

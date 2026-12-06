@@ -1,84 +1,224 @@
 package vn.samsungautomation
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.*
+import android.telecom.TelecomManager
 import android.view.View
+import android.widget.*
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
-class MainActivity:Activity() {
+class MainActivity:Activity(){
     private lateinit var store:Store
     private lateinit var body:LinearLayout
     private var tab=0
-    override fun onCreate(b:Bundle?) { super.onCreate(b); store=Store(this); render() }
-    override fun onResume() { super.onResume(); if(::body.isInitialized)render() }
+    private var historyFilter=0
+    private val accent=Color.rgb(35,100,187)
+    private val ink=Color.rgb(25,33,46)
+    private val muted=Color.rgb(86,94,108)
+    private val dayNames=listOf("T2","T3","T4","T5","T6","T7","CN")
+    override fun onCreate(b:Bundle?){super.onCreate(b);store=Store(this);store.migrate();tab=b?.getInt("tab")?:0;render()}
+    override fun onSaveInstanceState(b:Bundle){super.onSaveInstanceState(b);b.putInt("tab",tab)}
+    override fun onResume(){super.onResume();if(::store.isInitialized){Schedule.evaluate(this,true);render()}}
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
-    private fun text(t:String,size:Float=16f):TextView=TextView(this).apply { text=t; textSize=size; setPadding(0,dp(8),0,dp(8)) }
-    private fun button(t:String,action:()->Unit)=Button(this).apply { text=t; isAllCaps=false; setOnClickListener { action() } }
-    private fun render() {
-        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(8)) }
-        root.addView(text("Samsung Automation",24f))
-        val tabs=LinearLayout(this)
-        listOf("Call settings","Lịch tự động","Lịch sử").forEachIndexed { index,name ->
-            tabs.addView(button(name){tab=index;render()},LinearLayout.LayoutParams(0,dp(54),1f))
-        }
-        root.addView(tabs)
-        val scroll=ScrollView(this)
-        body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        scroll.addView(body); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f)); setContentView(root)
-        when(tab){0->settings();1->rules();else->history()}
+    private fun rounded(fill:Int,stroke:Int=fill)=GradientDrawable().apply{setColor(fill);cornerRadius=dp(14).toFloat();setStroke(dp(1),stroke)}
+    private fun text(s:String,size:Float=16f,bold:Boolean=false,color:Int=ink)=TextView(this).apply{
+        text=s;textSize=size;setTextColor(color);if(bold)setTypeface(typeface,Typeface.BOLD);setPadding(0,dp(5),0,dp(5))
     }
-    private fun settings() {
-        body.addView(text("Call settings",22f))
-        val items=listOf("Block numbers","Bixby text call","Record calls","Call background","Caller information","Call alerts and ringtone","Answering and ending calls","Quick decline messages","Call display while using apps","Wi-Fi Calling","Voicemail")
-        items.forEach { name ->
-            if(name=="Record calls")body.addView(button("Record calls → Auto record calls"){tab=1;render()})
-            else body.addView(text("$name  ·  Chưa hỗ trợ"))
-        }
-        body.addView(button("Cấp quyền Accessibility"){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
-        body.addView(text(if(RecordSettingsService.instance!=null)"Accessibility: đã kết nối" else "Accessibility: chưa kết nối"))
-        body.addView(text("Mở Samsung Phone → Settings → Record calls để thử. Bản này không tự mở hoặc vượt qua màn hình khóa."))
+    private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;isAllCaps=false;setOnClickListener{action()}}
+    private fun col()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+    private fun row()=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
+    private fun card(parent:LinearLayout):LinearLayout=col().apply{
+        background=rounded(Color.WHITE,Color.rgb(222,228,236));setPadding(dp(14),dp(10),dp(14),dp(10))
+        parent.addView(this,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
     }
-    private fun rules() {
-        val old=store.rule()
-        var h=old.hour; var m=old.minute
-        body.addView(text("Record calls / Auto record calls",22f))
-        val enabled=Switch(this).apply { text="Bật lịch tự động"; isChecked=old.enabled };body.addView(enabled)
-        val desired=Switch(this).apply { text="Giá trị yêu cầu: tự động ghi âm"; isChecked=old.desired };body.addView(desired)
-        val time=button(String.format("%02d:%02d",h,m)){}
-        time.setOnClickListener { TimePickerDialog(this,{_,hour,minute->h=hour;m=minute;time.text=String.format("%02d:%02d",h,m)},h,m,true).show() }
-        body.addView(text("Giờ thực hiện hằng ngày"));body.addView(time)
-        val repeat=CheckBox(this).apply { text="Repeat"; isChecked=old.repeat };body.addView(repeat)
-        val interval=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER; setText(old.repeatMinutes.toString()) }
-        body.addView(text("Khoảng kiểm tra (1–1440 phút)"));body.addView(interval)
-        val restore=CheckBox(this).apply { text="Tự khôi phục khi phát hiện sai khác"; isChecked=old.restore };body.addView(restore)
-        body.addView(button("Lưu lịch") {
-            val n=interval.text.toString().toIntOrNull()
-            if(n==null || n !in 1..1440){interval.error="Nhập 1–1440";return@button}
-            val r=Rule(enabled.isChecked,desired.isChecked,h,m,n,repeat.isChecked,restore.isChecked)
-            store.save(r); Schedule.reset(this); Toast.makeText(this,"Đã lưu lịch",Toast.LENGTH_SHORT).show();render()
-        })
-        body.addView(text("Trạng thái: "+store.status()))
-        if(store.lastCheck()>0)body.addView(text("Kiểm tra gần nhất: "+DateFormat.getDateTimeInstance().format(Date(store.lastCheck()))))
-        body.addView(text("Lịch sử lưu khi sai khác hoặc lỗi. Android có thể trì hoãn lịch chạy. Chỉ kiểm tra được khi màn hình Record calls đang mở."))
-        body.addView(button("Hướng dẫn kiểm thử") {
-            AlertDialog.Builder(this).setTitle("Thử trên Samsung").setMessage("Bật lịch, chọn giá trị, đặt giờ cách hiện tại vài phút và lưu. Mở Phone → Settings → Record calls, giữ màn hình mở. Quan sát công tắc sau giờ hẹn và xem Lịch sử. Không bỏ qua thông báo xác nhận ghi âm.").setPositiveButton("OK",null).show()
-        })
-    }
-    private fun history() {
-        body.addView(text("Lịch sử thay đổi",22f))
-        val data=store.history()
-        if(data.length()==0)body.addView(text("Chưa có bản ghi"))
-        fun value(o:org.json.JSONObject,key:String)=if(o.isNull(key))"Không đọc được" else if(o.optBoolean(key))"Bật" else "Tắt"
-        for(i in 0 until data.length()) {
-            val o=data.getJSONObject(i)
-            body.addView(text(DateFormat.getDateTimeInstance().format(Date(o.optLong("time")))+"\nAuto record calls: "+value(o,"actual")+" → "+value(o,"desired")+"\n"+o.optString("result")))
+    private fun section(s:String){body.addView(text(s,20f,true))}
+    private fun small(parent:LinearLayout,s:String){parent.addView(text(s,13f,false,muted))}
+    private fun time(r:Rule)=String.format(Locale.ROOT,"%02d:%02d",r.hour,r.minute)
+    private fun days(r:Rule)=if(r.days==127)"Hằng ngày" else dayNames.filterIndexed{i,_->r.days and (1 shl i)!=0}.joinToString(", ")
+    private fun duration(r:Rule)=if(!r.repeat)"Không Repeat" else if(r.repeatMinutes%60==0)"Mỗi ${r.repeatMinutes/60} giờ" else "Mỗi ${r.repeatMinutes} phút"
+    private fun format(ms:Long)=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.MEDIUM).format(Date(ms))
+    private fun open(i:Intent){try{startActivity(i)}catch(_:Exception){Toast.makeText(this,"Thiết bị không hỗ trợ mở trực tiếp",Toast.LENGTH_LONG).show()}}
+    private fun render(){
+        val root=col().apply{setBackgroundColor(Color.rgb(245,247,250));setPadding(dp(16),dp(10),dp(16),dp(8))}
+        root.addView(text("Samsung Automation",24f,true))
+        small(root,"Call settings · Offline")
+        val nav=row()
+        listOf("Call settings","Lịch tự động","Lịch sử").forEachIndexed{i,name->
+            val b=button(name){tab=i;render()}
+            b.setTextColor(if(tab==i)Color.WHITE else ink)
+            b.background=rounded(if(tab==i)accent else Color.rgb(230,234,241))
+            nav.addView(b,LinearLayout.LayoutParams(0,dp(52),1f).apply{marginEnd=dp(4)})
         }
-        body.addView(button("Xóa lịch sử"){AlertDialog.Builder(this).setMessage("Xóa lịch sử trên điện thoại?").setNegativeButton("Hủy",null).setPositiveButton("Xóa"){_,_->store.clearHistory();render()}.show()})
+        root.addView(nav)
+        val scroll=ScrollView(this).apply{isFillViewport=true}
+        body=col().apply{setPadding(0,dp(10),0,dp(10))}
+        scroll.addView(body);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)
+        when(tab){0->settings();1->schedules();else->history()}
+    }
+    private fun settings(){
+        section("Record calls")
+        val primary=card(body)
+        primary.addView(text("Auto record calls",19f,true))
+        val enabled=store.rules().count{it.enabled}
+        small(primary,"$enabled lịch đang bật · ${if(store.paused)"Đang tạm dừng" else "Sẵn sàng"}")
+        primary.addView(button("Quản lý lịch ghi âm tự động"){tab=1;render()})
+        primary.addView(button("Mở Call settings của Samsung"){open(Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS))})
+        small(primary,"Ứng dụng chỉ quản lý công tắc ghi âm có sẵn. Không truy cập tệp hoặc nội dung cuộc gọi.")
+        section("Quyền và chẩn đoán")
+        val permissions=card(body)
+        permissions.addView(text(if(RecordSettingsService.instance!=null)"Accessibility: Đã kết nối" else "Accessibility: Chưa kết nối",16f,true))
+        permissions.addView(button("Cài đặt Accessibility"){open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
+        permissions.addView(text(if(Schedule.exact(this))"Hẹn giờ: Đã cấp quyền chính xác" else "Hẹn giờ: Chưa cấp quyền chính xác"))
+        if(Build.VERSION.SDK_INT>=31 && !Schedule.exact(this))permissions.addView(button("Cho phép hẹn giờ chính xác"){open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+packageName)))})
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+            permissions.addView(button("Cho phép thông báo kết quả"){requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),12)})
+        permissions.addView(button("Cài đặt tối ưu pin"){open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))})
+        val auto=Switch(this).apply{text="Cho phép tự mở Call settings khi đến lịch";isChecked=store.autoOpen}
+        permissions.addView(auto)
+        auto.setOnCheckedChangeListener{_,v->
+            if(v && !store.autoOpen){
+                AlertDialog.Builder(this).setTitle("Cho phép mở màn hình cài đặt?")
+                    .setMessage("Đến giờ, ứng dụng có thể mở Call settings trên màn hình đã mở khóa. Không tự mở khóa, không tự chấp nhận điều khoản ghi âm. Nếu đang gọi, thao tác sẽ được hoãn.")
+                    .setNegativeButton("Hủy"){_,_->auto.isChecked=false}.setPositiveButton("Cho phép"){_,_->store.autoOpen=true;Schedule.evaluate(this,true)}.setOnCancelListener{auto.isChecked=false}.show()
+            }else store.autoOpen=v
+        }
+        small(permissions,"Repeat ngắn có thể bị Android trì hoãn. Nếu Samsung không cho mở trực tiếp, hãy mở Phone → Settings → Record calls.")
+        section("Các mục Call settings khác")
+        val other=card(body)
+        val names=listOf("Block numbers","Bixby text call","Call background","Caller information","Call alerts and ringtone","Answering and ending calls","Quick decline messages","Call display while using apps","Wi-Fi Calling","Voicemail")
+        names.forEach{other.addView(text(it+" · Chưa triển khai",15f,false,muted))}
+    }
+    private fun schedules(){
+        section("Lịch tự động")
+        val status=card(body)
+        val pause=Switch(this).apply{text="Tạm dừng toàn bộ lịch";isChecked=store.paused}
+        status.addView(pause)
+        pause.setOnCheckedChangeListener{_,v->store.paused=v;if(v)Schedule.cancel(this)else Schedule.evaluate(this,true);render()}
+        val p=Schedule.current(this)
+        status.addView(text("Trạng thái: "+store.status(),16f,true))
+        p.active?.let{small(status,"Lịch đang duy trì: "+time(it.rule)+" · "+if(it.rule.desired)"Bật" else "Tắt")}
+        small(status,if(store.paused)"Lịch đang tạm dừng" else if(p.due)"Có lượt kiểm tra đến hạn" else p.wakeAt?.let{"Lần kiểm tra/hẹn tiếp theo: "+format(it)}?:"Chưa có lịch")
+        if(store.lastCheck()>0)small(status,"Kiểm tra gần nhất: "+format(store.lastCheck()))
+        status.addView(button("Làm mới"){Schedule.evaluate(this,true);render()})
+        body.addView(button("+ Thêm lịch"){edit(null)})
+        if(store.rules().isEmpty())small(body,"Chưa có lịch. Thêm giờ bật hoặc tắt, chọn ngày và Repeat nếu muốn duy trì.")
+        store.rules().forEach{r->
+            val c=card(body)
+            c.addView(text(time(r)+"  •  "+if(r.desired)"Bật tự động ghi âm" else "Tắt tự động ghi âm",19f,true))
+            small(c,days(r)+" · "+duration(r))
+            if(r.repeat)small(c,if(r.restore)"Tự khôi phục khi sai khác" else "Chỉ giám sát sau lần thực hiện đầu")
+            val toggle=Switch(this).apply{text=if(r.enabled)"Đang bật" else "Đang tắt";isChecked=r.enabled}
+            c.addView(toggle)
+            toggle.setOnCheckedChangeListener{_,v->
+                val replacement=r.copy(enabled=v,createdAt=System.currentTimeMillis())
+                if(v && store.rules().any{it.overlaps(replacement)}){Toast.makeText(this,"Trùng giờ và ngày của lịch khác",Toast.LENGTH_LONG).show();render()}
+                else if(v && r.desired && !store.consent){render();confirmConsent{save(replacement)}}
+                else save(replacement)
+            }
+            val actions=row()
+            listOf("Sửa" to {edit(r)},"Kiểm tra" to {Schedule.manual(this,r,false);render()},"Áp dụng" to {
+                confirmIfNeeded(r){Schedule.manual(this,r,true);render()}
+            }).forEach{(label,action)->actions.addView(button(label,action),LinearLayout.LayoutParams(0,dp(48),1f))}
+            c.addView(actions)
+            c.addView(button("Xóa lịch"){AlertDialog.Builder(this).setMessage("Xóa lịch "+time(r)+"?").setNegativeButton("Hủy",null).setPositiveButton("Xóa"){_,_->store.saveRules(store.rules().filter{it.id!=r.id});Schedule.evaluate(this);render()}.show()})
+        }
+        small(body,"Lịch có giờ gần nhất đã đến sẽ được ưu tiên. Khi lịch tiếp theo đến hạn, Repeat của lịch trước kết thúc. Lịch mới bắt đầu từ lần hẹn kế tiếp; nút Áp dụng chỉ thực hiện ngay một lần.")
+    }
+    private fun confirmConsent(action:()->Unit){
+        AlertDialog.Builder(this).setTitle("Xác nhận sử dụng ghi âm cuộc gọi")
+            .setMessage("Chỉ thiết lập trên thiết bị bạn có quyền quản lý. Bạn chịu trách nhiệm thông báo và xin đồng ý ghi âm khi cần. Samsung Automation không tự xác nhận điều khoản Samsung và không ẩn thông báo ghi âm.")
+            .setNegativeButton("Hủy",null).setPositiveButton("Tôi hiểu"){_,_->store.consent=true;action()}.show()
+    }
+    private fun confirmIfNeeded(r:Rule,action:()->Unit){if(r.desired && !store.consent)confirmConsent(action)else action()}
+    private fun save(r:Rule){
+        store.saveRules(store.rules().filter{it.id!=r.id}+r)
+        Schedule.evaluate(this);render()
+    }
+    private fun edit(existing:Rule?){
+        val old=existing?:Rule(UUID.randomUUID().toString())
+        var hour=old.hour;var minute=old.minute
+        val wrap=ScrollView(this);val form=col().apply{setPadding(dp(20),dp(8),dp(20),dp(8))};wrap.addView(form)
+        val enabled=Switch(this).apply{text="Bật lịch";isChecked=old.enabled};form.addView(enabled)
+        val desired=Switch(this).apply{text="Auto record calls: Bật";isChecked=old.desired}
+        desired.text=if(old.desired)"Auto record calls: Bật" else "Auto record calls: Tắt"
+        desired.setOnCheckedChangeListener{_,v->desired.text=if(v)"Auto record calls: Bật" else "Auto record calls: Tắt"}
+        form.addView(desired)
+        form.addView(text("Thời gian thực hiện",15f,true))
+        val clock=button(time(old)){}
+        clock.setOnClickListener{TimePickerDialog(this,{_,h,m->hour=h;minute=m;clock.text=String.format(Locale.ROOT,"%02d:%02d",h,m)},hour,minute,true).show()}
+        form.addView(clock);form.addView(text("Ngày trong tuần",15f,true))
+        val checks=dayNames.mapIndexed{i,n->CheckBox(this).apply{text=n;isChecked=old.days and (1 shl i)!=0}}
+        val dayRow1=row();val dayRow2=row()
+        checks.forEachIndexed{i,c->(if(i<4)dayRow1 else dayRow2).addView(c,LinearLayout.LayoutParams(0,-2,1f))}
+        form.addView(dayRow1);form.addView(dayRow2)
+        val repeat=CheckBox(this).apply{text="Repeat – kiểm tra định kỳ";isChecked=old.repeat};form.addView(repeat)
+        val repeatBox=col();form.addView(repeatBox)
+        val timeRow=row()
+        val hours=old.repeatMinutes%60==0
+        val amount=EditText(this).apply{inputType=android.text.InputType.TYPE_CLASS_NUMBER;setText((if(hours)old.repeatMinutes/60 else old.repeatMinutes).toString());hint="Khoảng lặp"}
+        val unit=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Phút","Giờ"));setSelection(if(hours)1 else 0)}
+        timeRow.addView(amount,LinearLayout.LayoutParams(0,-2,1f));timeRow.addView(unit,LinearLayout.LayoutParams(0,-2,1f));repeatBox.addView(timeRow)
+        val restore=CheckBox(this).apply{text="Tự chỉnh lại nếu phát hiện sai khác";isChecked=old.restore};repeatBox.addView(restore)
+        repeatBox.visibility=if(repeat.isChecked)View.VISIBLE else View.GONE
+        repeat.setOnCheckedChangeListener{_,v->repeatBox.visibility=if(v)View.VISIBLE else View.GONE}
+        small(form,"Lần hẹn đầu tiên sẽ đặt giá trị yêu cầu. Sau đó, nếu tắt tự chỉnh lại, Repeat chỉ ghi nhận sai khác.")
+        val dialog=AlertDialog.Builder(this).setTitle(if(existing==null)"Thêm lịch" else "Sửa lịch").setView(wrap).setNegativeButton("Hủy",null).setPositiveButton("Lưu",null).create()
+        dialog.setOnShowListener{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val days=checks.mapIndexed{i,c->if(c.isChecked)1 shl i else 0}.sum()
+                if(days==0){Toast.makeText(this,"Chọn ít nhất một ngày",Toast.LENGTH_SHORT).show();return@setOnClickListener}
+                val raw=amount.text.toString().toLongOrNull()?:0
+                val mins=if(!repeat.isChecked)old.repeatMinutes.toLong() else if(unit.selectedItemPosition==1 && raw in 1..24)raw*60 else if(unit.selectedItemPosition==0)raw else 0
+                if(mins !in 1..1440){amount.error="1–1440 phút hoặc 1–24 giờ";return@setOnClickListener}
+                val rule=Rule(old.id,enabled.isChecked,desired.isChecked,hour,minute,days,mins.toInt(),repeat.isChecked,restore.isChecked,System.currentTimeMillis())
+                if(store.rules().any{it.overlaps(rule)}){Toast.makeText(this,"Không thể lưu: trùng ngày và giờ với lịch khác",Toast.LENGTH_LONG).show();return@setOnClickListener}
+                dialog.dismiss()
+                confirmIfNeeded(rule){save(rule)}
+            }
+        }
+        dialog.show()
+    }
+    private fun history(){
+        section("Lịch sử thay đổi")
+        val all=store.history()
+        val filter=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Tất cả","Thay đổi","Lỗi / Chưa thực hiện"));setSelection(historyFilter)}
+        body.addView(filter)
+        filter.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){if(historyFilter!=position){historyFilter=position;render()}}
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+        }
+        fun value(o:org.json.JSONObject,key:String)=if(!o.has(key)||o.isNull(key))"Chưa xác định" else if(o.optBoolean(key))"Bật" else "Tắt"
+        var visible=0
+        for(i in 0 until all.length()){
+            val o=all.getJSONObject(i)
+            val error=o.optBoolean("error",o.isNull("actual"))
+            if(historyFilter==1 && error || historyFilter==2 && !error)continue
+            visible++
+            val c=card(body)
+            c.addView(text(format(o.optLong("time")),14f,true))
+            c.addView(text("Auto record calls",16f,true))
+            c.addView(text("Phát hiện: "+value(o,"actual")+"  •  Yêu cầu: "+value(o,"desired")))
+            c.addView(text("Sau kiểm tra: "+value(o,"after"),14f))
+            c.addView(text(o.optString("result"),14f,true,if(error)Color.rgb(156,49,45)else Color.rgb(24,113,75)))
+            val count=o.optInt("count",1)
+            small(c,o.optString("source","Lịch hẹn")+(if(count>1)" · Lặp $count lần · Từ "+format(o.optLong("firstTime")) else ""))
+        }
+        if(visible==0)small(body,"Chưa có bản ghi phù hợp")
+        small(body,"Lưu tối đa 500 bản ghi trên thiết bị. Thời gian là lúc phát hiện/kiểm tra, không phải lúc người khác thực sự chỉnh. Không xác định người đã chỉnh.")
+        body.addView(button("Xóa lịch sử"){AlertDialog.Builder(this).setMessage("Xóa toàn bộ lịch sử lưu trên máy?").setNegativeButton("Hủy",null).setPositiveButton("Xóa"){_,_->store.clearHistory();render()}.show()})
     }
 }
