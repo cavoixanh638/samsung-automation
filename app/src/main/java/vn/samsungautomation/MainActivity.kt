@@ -31,7 +31,14 @@ class MainActivity:Activity(){
     private val dayNames=listOf("T2","T3","T4","T5","T6","T7","CN")
     override fun onCreate(b:Bundle?){super.onCreate(b);store=Store(this);store.migrateBackground();tab=b?.getInt("tab")?:0;render()}
     override fun onSaveInstanceState(b:Bundle){super.onSaveInstanceState(b);b.putInt("tab",tab)}
-    override fun onResume(){super.onResume();if(::store.isInitialized){Schedule.evaluate(this);render()}}
+    override fun onResume(){
+        super.onResume()
+        if(::store.isInitialized){
+            Schedule.evaluate(this)
+            render()
+            RecordMonitor.sync(this,"Mở ứng dụng",done={runOnUiThread{if(!isFinishing && !isDestroyed && tab==0)render()}})
+        }
+    }
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     private fun rounded(fill:Int,stroke:Int=fill)=GradientDrawable().apply{setColor(fill);cornerRadius=dp(14).toFloat();setStroke(dp(1),stroke)}
     private fun text(s:String,size:Float=16f,bold:Boolean=false,color:Int=ink)=TextView(this).apply{
@@ -54,7 +61,7 @@ class MainActivity:Activity(){
     private fun render(){
         val root=col().apply{setBackgroundColor(Color.rgb(245,247,250));setPadding(dp(16),dp(10),dp(16),dp(8))}
         root.addView(text("Samsung Automation",24f,true))
-        small(root,"Call settings · Background · 0.3-alpha2")
+        small(root,"Call settings · Background · 0.3-alpha3")
         val nav=row()
         listOf("Call settings","Lịch tự động","Lịch sử").forEachIndexed{i,name->
             val b=button(name){tab=i;render()}
@@ -73,72 +80,97 @@ class MainActivity:Activity(){
         val primary=card(body)
         primary.addView(text("Auto record calls",19f,true))
         val enabled=store.rules().count{it.enabled}
-        small(primary,"$enabled lịch đã bật · ${if(store.paused)"Đang tạm dừng" else "Chờ backend được xác minh"}")
+        small(primary,"$enabled lịch đã bật · ${if(store.paused)"Lịch tạm dừng" else "Lịch chỉ kiểm tra"}")
         primary.addView(button("Quản lý lịch ghi âm tự động"){tab=1;render()})
-        primary.addView(button("Thử quyền ghi Auto record calls"){open(Intent(this,RecordWriteTestActivity::class.java))})
         primary.addView(button("Chẩn đoán chỉ đọc"){open(Intent(this,ProbeActivity::class.java))})
-        small(primary,"Ứng dụng chỉ quản lý công tắc ghi âm có sẵn. Không truy cập tệp hoặc nội dung cuộc gọi.")
+        small(primary,"Chỉ đọc công tắc ghi âm có sẵn. Không truy cập tệp hoặc nội dung cuộc gọi.")
+        section("Giám sát thay đổi")
+        val monitor=card(body)
+        val config=store.monitorConfig()
+        val current=store.monitorCurrent()
+        monitor.addView(text("Trạng thái: "+when(current){true->"Bật";false->"Tắt";null->"Chưa xác định"},21f,true,
+            when(current){true->Color.rgb(24,113,75);false->ink;null->muted}))
+        small(monitor,store.monitorStatus())
+        if(store.monitorLastCheck()>0)small(monitor,"Kiểm tra gần nhất: "+format(store.monitorLastCheck()))
+        val watch=Switch(this).apply{text="Giám sát định kỳ trong nền";isChecked=config.enabled;isEnabled=BackendRegistry.recordCalls(this@MainActivity).health().canRead || config.enabled}
+        monitor.addView(watch)
+        watch.setOnCheckedChangeListener{_,v->store.configureMonitor(v,config.minutes);refreshMonitor(true)}
+        val intervalLabel=if(config.minutes%60==0)"${config.minutes/60} giờ" else "${config.minutes} phút"
+        monitor.addView(button("Repeat: "+intervalLabel){editMonitorInterval()})
+        if(config.enabled && store.monitorNextWall()>0)small(monitor,"Lần kiểm tra dự kiến: "+format(store.monitorNextWall()))
+        monitor.addView(button("Kiểm tra ngay"){refreshMonitor(false)})
+        small(monitor,"Chỉ ghi lịch sử khi giá trị đổi hoặc phát sinh lỗi mới. Không tự bật/tắt. ContentObserver nhận thay đổi khi tiến trình còn hoạt động; Repeat bù khi hệ thống cho phép.")
         section("Quyền và chẩn đoán")
         val permissions=card(body)
-        val health=BackendRegistry.recordCalls.health()
+        val health=BackendRegistry.recordCalls(this@MainActivity).health()
         permissions.addView(text("Backend: "+health.message,16f,true))
         small(permissions,"Đọc: "+if(health.canRead)"Có" else "Chưa xác minh")
-        small(permissions,"Chỉnh: "+if(health.canWrite)"Có" else "Chưa xác minh")
+        small(permissions,"Chỉnh: "+if(health.canWrite)"Có" else "Bị khóa – đang chờ kết quả ADB")
         small(permissions,"Không sử dụng Accessibility; không tự mở Phone, không đánh thức màn hình.")
         permissions.addView(text(if(Schedule.exact(this))"Hẹn giờ: Đã cấp quyền chính xác" else "Hẹn giờ: Chưa cấp quyền chính xác"))
         if(Build.VERSION.SDK_INT>=31 && !Schedule.exact(this))permissions.addView(button("Cho phép hẹn giờ chính xác"){open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+packageName)))})
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             permissions.addView(button("Cho phép thông báo kết quả"){requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),12)})
         permissions.addView(button("Cài đặt tối ưu pin"){open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))})
-        small(permissions,"Repeat ngắn có thể bị Android trì hoãn. Đã tìm thấy khóa ứng viên trên SM-G780G. Kiểm tra quyền ghi và đối chiếu công tắc Samsung trước khi mở khóa lịch tự động.")
+        small(permissions,"Android có thể trì hoãn Repeat khi Doze/tiết kiệm pin. Không cần Shizuku, WRITE_SETTINGS hoặc Accessibility để giám sát bản này.")
         section("Các mục Call settings khác")
         val other=card(body)
         val names=listOf("Block numbers","Bixby text call","Call background","Caller information","Call alerts and ringtone","Answering and ending calls","Quick decline messages","Call display while using apps","Wi-Fi Calling","Voicemail")
         names.forEach{other.addView(text(it+" · Chưa triển khai",15f,false,muted))}
     }
+    private fun refreshMonitor(reset:Boolean){
+        RecordMonitor.sync(this,if(reset)"Đổi cấu hình" else "Kiểm tra ngay",reset=reset,done={runOnUiThread{if(!isFinishing && !isDestroyed)render()}})
+    }
+    private fun editMonitorInterval(){
+        val cfg=store.monitorConfig()
+        val amount=EditText(this).apply{inputType=android.text.InputType.TYPE_CLASS_NUMBER;setText(cfg.minutes.toString())}
+        val dialog=AlertDialog.Builder(this).setTitle("Repeat giám sát (1–1440 phút)").setView(amount)
+            .setNegativeButton("Hủy",null).setPositiveButton("Lưu",null).create()
+        dialog.setOnShowListener{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val n=amount.text.toString().toIntOrNull()
+                if(n==null || n !in 1..1440){amount.error="Nhập 1–1440 phút";return@setOnClickListener}
+                store.configureMonitor(cfg.enabled,n);dialog.dismiss();refreshMonitor(true)
+            }
+        }
+        dialog.show()
+    }
     private fun schedules(){
         section("Lịch tự động")
         val status=card(body)
-        val pause=Switch(this).apply{text="Tạm dừng toàn bộ lịch";isChecked=store.paused;isEnabled=BackendRegistry.recordCalls.health().canRead}
+        val pause=Switch(this).apply{text="Tạm dừng toàn bộ lịch";isChecked=store.paused;isEnabled=BackendRegistry.recordCalls(this@MainActivity).health().canRead}
         status.addView(pause)
         pause.setOnCheckedChangeListener{_,v->store.paused=v;if(v)Schedule.cancel(this)else Schedule.evaluate(this,true);render()}
         val p=Schedule.current(this)
         status.addView(text("Trạng thái: "+store.status(),16f,true))
-        if(!BackendRegistry.recordCalls.health().canRead)small(status,"Các lịch được giữ nguyên. Chưa chạy tự động vì chưa xác minh quyền đọc/ghi Auto record calls.")
+        small(status,"Chế độ chỉ đọc: lịch so sánh giá trị thực tế với mục tiêu, không điều chỉnh công tắc.")
+        if(!BackendRegistry.recordCalls(this@MainActivity).health().canRead)small(status,"Các lịch được giữ nguyên. Chưa chạy tự động vì chưa xác minh quyền đọc/ghi Auto record calls.")
         p.active?.let{small(status,"Lịch đang duy trì: "+time(it.rule)+" · "+if(it.rule.desired)"Bật" else "Tắt")}
-        small(status,if(!BackendRegistry.recordCalls.health().canRead)"Chưa có lần chạy tự động: chờ xác minh backend" else if(store.paused)"Lịch đang tạm dừng" else if(p.due)"Có lượt kiểm tra đến hạn" else p.wakeAt?.let{"Lần kiểm tra/hẹn tiếp theo: "+format(it)}?:"Chưa có lịch")
+        small(status,if(!BackendRegistry.recordCalls(this@MainActivity).health().canRead)"Chưa có lần chạy tự động: chờ xác minh backend" else if(store.paused)"Lịch đang tạm dừng" else if(p.due)"Có lượt kiểm tra đến hạn" else p.wakeAt?.let{"Lần kiểm tra/hẹn tiếp theo: "+format(it)}?:"Chưa có lịch")
         if(store.lastCheck()>0)small(status,"Kiểm tra gần nhất: "+format(store.lastCheck()))
         status.addView(button("Làm mới"){Schedule.evaluate(this,true);render()})
-        body.addView(button("+ Thêm lịch"){edit(null)})
-        if(store.rules().isEmpty())small(body,"Chưa có lịch. Thêm giờ bật hoặc tắt, chọn ngày và Repeat nếu muốn duy trì.")
+        body.addView(button("+ Thêm lịch kiểm tra"){edit(null)})
+        if(store.rules().isEmpty())small(body,"Chưa có lịch. Thêm giờ kiểm tra trạng thái mong muốn, chọn ngày và Repeat.")
         store.rules().forEach{r->
             val c=card(body)
             c.addView(text(time(r)+"  •  "+if(r.desired)"Bật tự động ghi âm" else "Tắt tự động ghi âm",19f,true))
             small(c,days(r)+" · "+duration(r))
-            if(r.repeat)small(c,if(r.restore)"Tự khôi phục khi sai khác" else "Chỉ giám sát sau lần thực hiện đầu")
+            if(r.repeat)small(c,"Chỉ kiểm tra sai khác · chưa hỗ trợ tự khôi phục")
             val toggle=Switch(this).apply{text=if(r.enabled)"Đang bật" else "Đang tắt";isChecked=r.enabled}
             c.addView(toggle)
             toggle.setOnCheckedChangeListener{_,v->
                 val replacement=r.copy(enabled=v,createdAt=System.currentTimeMillis())
                 if(v && store.rules().any{it.overlaps(replacement)}){Toast.makeText(this,"Trùng giờ và ngày của lịch khác",Toast.LENGTH_LONG).show();render()}
-                else if(v && r.desired && !store.consent){render();confirmConsent{save(replacement)}}
                 else save(replacement)
             }
             val actions=row()
-            listOf("Sửa" to {edit(r)},"Kiểm tra" to {Schedule.manual(this,r,false){runOnUiThread{if(!isFinishing && !isDestroyed)render()}}},"Áp dụng" to {
-                confirmIfNeeded(r){Schedule.manual(this,r,true){runOnUiThread{if(!isFinishing && !isDestroyed)render()}}}
-            }).forEach{(label,action)->actions.addView(button(label,action),LinearLayout.LayoutParams(0,dp(48),1f))}
+            actions.addView(button("Sửa"){edit(r)},LinearLayout.LayoutParams(0,dp(48),1f))
+            actions.addView(button("Kiểm tra"){Schedule.manual(this,r,false){runOnUiThread{if(!isFinishing && !isDestroyed)render()}}},LinearLayout.LayoutParams(0,dp(48),1f))
             c.addView(actions)
             c.addView(button("Xóa lịch"){AlertDialog.Builder(this).setMessage("Xóa lịch "+time(r)+"?").setNegativeButton("Hủy",null).setPositiveButton("Xóa"){_,_->store.saveRules(store.rules().filter{it.id!=r.id});Schedule.evaluate(this);render()}.show()})
         }
-        small(body,"Lịch có giờ gần nhất đã đến sẽ được ưu tiên. Khi lịch tiếp theo đến hạn, Repeat của lịch trước kết thúc. Lịch mới bắt đầu từ lần hẹn kế tiếp; nút Áp dụng chỉ thực hiện ngay một lần.")
+        small(body,"Lịch có giờ gần nhất đã đến sẽ được ưu tiên. Khi lịch tiếp theo đến hạn, Repeat của lịch trước kết thúc. Lịch mới bắt đầu từ lần hẹn kế tiếp. Bản này không ghi cài đặt.")
     }
-    private fun confirmConsent(action:()->Unit){
-        AlertDialog.Builder(this).setTitle("Xác nhận sử dụng ghi âm cuộc gọi")
-            .setMessage("Chỉ thiết lập trên thiết bị bạn có quyền quản lý. Bạn chịu trách nhiệm thông báo và xin đồng ý ghi âm khi cần. Samsung Automation không tự xác nhận điều khoản Samsung và không ẩn thông báo ghi âm.")
-            .setNegativeButton("Hủy",null).setPositiveButton("Tôi hiểu"){_,_->store.consent=true;action()}.show()
-    }
-    private fun confirmIfNeeded(r:Rule,action:()->Unit){if(r.desired && !store.consent)confirmConsent(action)else action()}
     private fun save(r:Rule){
         store.saveRules(store.rules().filter{it.id!=r.id}+r)
         Schedule.evaluate(this);render()
@@ -167,10 +199,10 @@ class MainActivity:Activity(){
         val amount=EditText(this).apply{inputType=android.text.InputType.TYPE_CLASS_NUMBER;setText((if(hours)old.repeatMinutes/60 else old.repeatMinutes).toString());hint="Khoảng lặp"}
         val unit=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Phút","Giờ"));setSelection(if(hours)1 else 0)}
         timeRow.addView(amount,LinearLayout.LayoutParams(0,-2,1f));timeRow.addView(unit,LinearLayout.LayoutParams(0,-2,1f));repeatBox.addView(timeRow)
-        val restore=CheckBox(this).apply{text="Tự chỉnh lại nếu phát hiện sai khác";isChecked=old.restore};repeatBox.addView(restore)
+        val restore=CheckBox(this).apply{text="Tự chỉnh lại (chưa hỗ trợ)";isChecked=old.restore;isEnabled=false};repeatBox.addView(restore)
         repeatBox.visibility=if(repeat.isChecked)View.VISIBLE else View.GONE
         repeat.setOnCheckedChangeListener{_,v->repeatBox.visibility=if(v)View.VISIBLE else View.GONE}
-        small(form,"Lần hẹn đầu tiên sẽ đặt giá trị yêu cầu. Sau đó, nếu tắt tự chỉnh lại, Repeat chỉ ghi nhận sai khác.")
+        small(form,"Cả lần hẹn đầu tiên và Repeat chỉ đọc/so sánh. Tùy chọn tự chỉnh vẫn được lưu cho phiên bản sau nhưng không thực thi.")
         val dialog=AlertDialog.Builder(this).setTitle(if(existing==null)"Thêm lịch" else "Sửa lịch").setView(wrap).setNegativeButton("Hủy",null).setPositiveButton("Lưu",null).create()
         dialog.setOnShowListener{
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
@@ -182,7 +214,7 @@ class MainActivity:Activity(){
                 val rule=Rule(old.id,enabled.isChecked,desired.isChecked,hour,minute,days,mins.toInt(),repeat.isChecked,restore.isChecked,System.currentTimeMillis())
                 if(store.rules().any{it.overlaps(rule)}){Toast.makeText(this,"Không thể lưu: trùng ngày và giờ với lịch khác",Toast.LENGTH_LONG).show();return@setOnClickListener}
                 dialog.dismiss()
-                confirmIfNeeded(rule){save(rule)}
+                save(rule)
             }
         }
         dialog.show()
@@ -206,14 +238,19 @@ class MainActivity:Activity(){
             val c=card(body)
             c.addView(text(format(o.optLong("time")),14f,true))
             c.addView(text("Auto record calls",16f,true))
-            c.addView(text("Phát hiện: "+value(o,"actual")+"  •  Yêu cầu: "+value(o,"desired")))
-            c.addView(text("Sau kiểm tra: "+value(o,"after"),14f))
+            if(o.optString("kind")=="monitor"){
+                c.addView(text("Giám sát: "+value(o,"actual")+" → "+value(o,"after")))
+            }else{
+                c.addView(text("Thực tế: "+value(o,"actual")+"  •  Yêu cầu: "+value(o,"desired")))
+                c.addView(text("Sau kiểm tra: "+value(o,"after"),14f))
+            }
             c.addView(text(o.optString("result"),14f,true,if(error)Color.rgb(156,49,45)else Color.rgb(24,113,75)))
             val count=o.optInt("count",1)
             small(c,o.optString("source","Lịch hẹn")+" · "+o.optString("backend","Phiên bản cũ")+(if(count>1)" · Lặp $count lần · Từ "+format(o.optLong("firstTime")) else ""))
         }
         if(visible==0)small(body,"Chưa có bản ghi phù hợp")
         small(body,"Lưu tối đa 500 bản ghi trên thiết bị. Thời gian là lúc phát hiện/kiểm tra, không phải lúc người khác thực sự chỉnh. Không xác định người đã chỉnh.")
+        body.addView(button("Làm mới lịch sử"){render()})
         body.addView(button("Xóa lịch sử"){AlertDialog.Builder(this).setMessage("Xóa toàn bộ lịch sử lưu trên máy?").setNegativeButton("Hủy",null).setPositiveButton("Xóa"){_,_->store.clearHistory();render()}.show()})
     }
 }

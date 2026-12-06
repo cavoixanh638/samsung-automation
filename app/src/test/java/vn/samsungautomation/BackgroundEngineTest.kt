@@ -21,5 +21,5 @@ class BackgroundEngineTest {
     @Test fun noVerifyNoSuccess(){val f=Fake(applies=false);val x=BackgroundEngine.check(f,true,true);assertTrue(x.error);assertEquals(1,f.writes);assertEquals(false,x.after)}
     @Test fun verifyFailureNoSuccess(){val f=Fake(failVerify=true);val x=BackgroundEngine.check(f,true,true);assertTrue(x.error);assertNull(x.after);assertEquals(1,f.writes)}
     @Test fun invalidatedRuleStopsWrite(){val f=Fake();var calls=0;val x=BackgroundEngine.check(f,true,true){++calls==1};assertTrue(x.error);assertEquals(0,f.writes)}
-    @Test fun productionUnverified(){assertFalse(BackendRegistry.recordCalls.health().canRead);assertFalse(BackendRegistry.recordCalls.health().canWrite);assertTrue(BackgroundEngine.check(BackendRegistry.recordCalls,true,true).error)}
+    @Test fun productionUnverified(){assertFalse(UnverifiedRecordBackend.health().canRead);assertFalse(UnverifiedRecordBackend.health().canWrite);assertTrue(BackgroundEngine.check(UnverifiedRecordBackend,true,true).error)}
 }

@@ -34,7 +34,7 @@ object Schedule {
     }
     fun current(c:Context):Plan{
         val s=Store(c)
-        return Planner.plan(if(s.paused || !BackendRegistry.recordCalls.health().canRead)emptyList() else s.rules(),ZonedDateTime.now(),s.state())
+        return Planner.plan(if(s.paused || !BackendRegistry.recordCalls(c).health().canRead)emptyList() else s.rules(),ZonedDateTime.now(),s.state())
     }
     fun evaluate(context:Context,retryDeferred:Boolean=false,done:()->Unit={}){
         val c=context.applicationContext
@@ -55,7 +55,7 @@ object Schedule {
     }
     private fun evaluateOnce(c:Context,retryDeferred:Boolean){
         val s=Store(c);s.migrateBackground()
-        val backend=BackendRegistry.recordCalls
+        val backend=BackendRegistry.recordCalls(c)
         val health=backend.health()
         if(!health.canRead){
             cancel(c)
@@ -75,17 +75,17 @@ object Schedule {
             val current=Store(c)
             !current.paused && current.rules().any{it==rule} &&
             Planner.plan(current.rules(),ZonedDateTime.now(),current.state()).active?.key==occ.key &&
-            (!rule.desired || current.consent)
+            true
         }
         s.setState(RunState(occ.key,System.currentTimeMillis(),!first,true))
-        val result=BackgroundEngine.check(backend,rule.desired,p.apply,valid)
+        val result=BackgroundEngine.check(backend,rule.desired,false,valid)
         // Keep evidence even if the schedule was changed while a write was in flight.
         s.record(rule,result,if(first)"Lịch hẹn" else "Repeat")
-        s.setState(RunState(occ.key,System.currentTimeMillis(),!first || (!result.deferred && !result.error),result.deferred))
+        s.setState(RunState(occ.key,System.currentTimeMillis(),!result.error && !result.deferred,result.deferred))
         StatusNotice.show(c,result)
         val next=Planner.plan(s.rules(),ZonedDateTime.now(),s.state())
         val wake=next.wakeAt
-        val delay=if(result.error || result.deferred) maxOf(System.currentTimeMillis()+15*60000L,wake?:Long.MAX_VALUE) else wake
+        val delay=if((result.error || result.deferred) && rule.repeat) System.currentTimeMillis()+maxOf(15,rule.repeatMinutes)*60000L else wake
         // Do not delay a new rule's due time for an earlier rule's retry.
         val nextRule=s.rules().mapNotNull{it.next(ZonedDateTime.now())?.toInstant()?.toEpochMilli()}.minOrNull()
         arm(c,listOfNotNull(delay?.takeIf{it!=Long.MAX_VALUE},nextRule,if(next.due && next.active?.key!=occ.key)System.currentTimeMillis()+1000 else null).minOrNull())
@@ -95,8 +95,8 @@ object Schedule {
         worker.execute{
             try{
                 val s=Store(c);s.migrateBackground()
-                val result=BackgroundEngine.check(BackendRegistry.recordCalls,rule.desired,apply){
-                    s.rules().any{it==rule} && (!apply || !rule.desired || s.consent)
+                val result=BackgroundEngine.check(BackendRegistry.recordCalls(c),rule.desired,false){
+                    s.rules().any{it==rule}
                 }
                 s.record(rule,result,"Kiểm tra ngay")
                 StatusNotice.show(c,result)
@@ -114,6 +114,9 @@ class ScheduleReceiver:BroadcastReceiver(){
 class BootReceiver:BroadcastReceiver(){
     override fun onReceive(c:Context,i:Intent){
         val pending=goAsync()
-        Schedule.evaluate(c,true){pending.finish()}
+        val remaining=java.util.concurrent.atomic.AtomicInteger(2)
+        val done:()->Unit={if(remaining.decrementAndGet()==0)pending.finish()}
+        Schedule.evaluate(c,true,done)
+        RecordMonitor.sync(c,"Hệ thống khởi động / đổi cấu hình",reset=true,done=done)
     }
 }

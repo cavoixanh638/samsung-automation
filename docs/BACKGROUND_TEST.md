@@ -41,3 +41,6 @@ Bản 0.2 còn trong lịch sử Git; không tự fallback. Nếu bản 0.3 khô
 - Kết quả ADB shell là điều kiện cần, không đủ để kết luận Shizuku hoạt động. Nếu ADB thất bại, dừng thử ghi. Nếu cả hai chiều đạt, xác minh tác dụng bằng cuộc gọi có đồng ý rồi tích hợp Shizuku API UserService với quyền do chủ máy cấp, chỉ đúng thao tác allowlist, không API shell tùy ý, fail closed khi quyền mất hoặc firmware đổi. Không hứa khởi động Shizuku tự động sau reboot; Android 11+ hỗ trợ khởi động qua wireless debugging nhưng phải khởi động lại dịch vụ sau reboot.
 - Nguồn: https://developer.android.com/tools/adb ; https://shizuku.rikka.app/guide/setup/ ; https://github.com/RikkaApps/Shizuku-API .
 - Đây là script hỗ trợ thử nghiệm, chưa chạy trên Windows/điện thoại trong phiên làm việc này. Không thay đổi app hoặc kích hoạt workflow APK.
+
+## Alpha3 song song ADB
+Máy Windows đã có Platform Tools 37.0.1; dùng đường dẫn tuyệt đối hoặc PATH tạm theo phiên PowerShell, không cần tải thêm. Kết quả ADB trên điện thoại chưa có. Alpha3 triển khai đọc trên cấu hình đã quan sát, giám sát độc lập, ContentObserver + Repeat, lịch chỉ kiểm tra và lịch sử. Bỏ quyền WRITE_SETTINGS và màn hình thử ghi đã thất bại. Không tích hợp Shizuku khi chưa có kiểm chứng. Chưa nghiệm thu thiết bị, Doze, reboot, pin.

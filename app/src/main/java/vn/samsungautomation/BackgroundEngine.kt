@@ -24,7 +24,7 @@ object UnverifiedRecordBackend:CallSettingBackend {
     override fun write(value:Boolean)=WriteResult.Failure(health().message)
 }
 object BackendRegistry {
-    val recordCalls:CallSettingBackend=UnverifiedRecordBackend
+    fun recordCalls(context:android.content.Context):CallSettingBackend=ReadOnlyRecordBackend(context.applicationContext)
 }
 /** Pure backend orchestration; no UI, Android activity, accessibility, or shell. */
 object BackgroundEngine {
