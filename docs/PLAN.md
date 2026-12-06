@@ -1,4 +1,6 @@
 # Kế hoạch và phạm vi
+
+**Ưu tiên mới (06/12/2026):** [v0.3 — Background Mode](BACKGROUND_PLAN.md). Thay thế cơ chế mở Samsung Phone khi chạy lịch/Repeat bằng backend trực tiếp được cấp quyền; xác minh khả thi trên thiết bị trước, không fallback UI. Danh sách v0.2 dưới đây là hiện trạng lịch sử.
 ## Giai đoạn 1 — Record calls
 - [x] Danh mục Call settings theo ảnh người dùng.
 - [x] Giao diện 3 tab, thêm/sửa/xóa/bật/tắt nhiều lịch, chọn ngày và giờ, Repeat phút/giờ, tạm dừng, kiểm tra và áp dụng ngay.
