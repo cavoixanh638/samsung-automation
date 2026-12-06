@@ -4,7 +4,7 @@
 - [x] Giao diện 3 tab, thêm/sửa/xóa/bật/tắt nhiều lịch, chọn ngày và giờ, Repeat phút/giờ, tạm dừng, kiểm tra và áp dụng ngay.
 - [x] Bộ lập lịch, logic ưu tiên, khôi phục sau reboot, theo dõi mở khóa, kiểm tra quyền exact alarm.
 - [x] Lịch sử offline trước/sau, thời gian phát hiện, bộ lọc và gộp lỗi lặp.
-- [x] Điều hướng thử nghiệm Call settings → Record calls → Auto record calls, selector EN/VI, chỉ bấm công tắc được xác định, kiểm tra lại, dừng khi khóa/gọi/xác nhận.
+- [x] Điều hướng thử nghiệm Call settings → Record calls → Auto record calls, selector EN/VI, fallback Samsung Phone → More options → Settings, chỉ bấm công tắc được xác định, kiểm tra lại, dừng khi khóa/gọi/xác nhận.
 - [x] Kiểm thử đơn vị logic lịch/Repeat/xung đột/hoãn và CI biên dịch.
 - [ ] Xác minh kết quả CI của bản cập nhật và APK.
 - [ ] Nghiệm thu Samsung One UI thật: intent, selector, quyền, hoạt động nền, giờ hẹn, unlock, reboot.

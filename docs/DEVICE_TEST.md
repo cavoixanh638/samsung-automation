@@ -16,7 +16,7 @@ Chỉ kiểm thử trên thiết bị có quyền quản lý, có thông báo/đ
 | T11 | Khởi động lại | Tái lập lịch, sau khi quyền và màn hình sẵn sàng |
 | T12 | Cần Samsung Confirm | Dừng, không bấm xác nhận |
 | T13 | Tắt lịch/tạm dừng | Hủy lịch và ngừng thao tác |
-| T14 | Auto open được bật | Thử mở qua intent chính thức, vào Record calls và Auto record calls; nếu không hỗ trợ, báo mở thủ công |
+| T14 | Auto open được bật | Thử mở qua intent chính thức hoặc Samsung Phone → More options → Settings, vào Record calls và Auto record calls; nếu không hỗ trợ, báo mở thủ công |
 | T15 | Thu hồi exact alarm/Accessibility | Báo rõ; fallback alarm không chính xác |
 | T16 | Lịch sử | Lọc lỗi/thay đổi, xóa khi xác nhận, không có số điện thoại/nội dung ghi âm |
 

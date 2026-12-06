@@ -7,7 +7,7 @@
 2. Mở ứng dụng, cấp Accessibility. Android có thể yêu cầu cho phép Restricted settings khi cài ngoài cửa hàng.
 3. Cấp quyền hẹn giờ chính xác nếu muốn, cho phép thông báo kết quả.
 4. Tạo một hoặc nhiều lịch bật/tắt Auto record calls; chọn ngày, giờ, Repeat và chế độ tự khôi phục/chỉ giám sát.
-5. Có thể bật tùy chọn cho phép tự mở Call settings. Nếu thiết bị không cung cấp intent mở trực tiếp, mở Phone → Settings → Record calls hoặc Auto record calls.
+5. Có thể bật tùy chọn cho phép tự mở Call settings. Nếu intent mở trực tiếp không hoạt động, ứng dụng thử mở Samsung Phone (không gọi điện) rồi tìm menu More options → Settings. Nếu không nhận diện được thì mở Record calls hoặc Auto record calls thủ công.
 6. Kiểm tra/Áp dụng ngay từng lịch, xem lịch sử và trạng thái.
 
 ## Phạm vi

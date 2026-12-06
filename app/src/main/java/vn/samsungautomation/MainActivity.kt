@@ -32,7 +32,7 @@ class MainActivity:Activity(){
     private val dayNames=listOf("T2","T3","T4","T5","T6","T7","CN")
     override fun onCreate(b:Bundle?){super.onCreate(b);store=Store(this);store.migrate();tab=b?.getInt("tab")?:0;render()}
     override fun onSaveInstanceState(b:Bundle){super.onSaveInstanceState(b);b.putInt("tab",tab)}
-    override fun onResume(){super.onResume();if(::store.isInitialized){Schedule.evaluate(this,true);render()}}
+    override fun onResume(){super.onResume();if(::store.isInitialized){Schedule.evaluate(this);render()}}
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     private fun rounded(fill:Int,stroke:Int=fill)=GradientDrawable().apply{setColor(fill);cornerRadius=dp(14).toFloat();setStroke(dp(1),stroke)}
     private fun text(s:String,size:Float=16f,bold:Boolean=false,color:Int=ink)=TextView(this).apply{

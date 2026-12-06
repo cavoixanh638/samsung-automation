@@ -46,7 +46,7 @@ object Schedule {
         val first=state.key!=occ.key || !state.initialDone
         val rule=occ.rule
         val attempt=System.currentTimeMillis()
-        s.setState(RunState(occ.key,attempt,!first,false))
+        s.setState(RunState(occ.key,attempt,!first,true))
         running=true
         val valid={
             val nowStore=Store(c)

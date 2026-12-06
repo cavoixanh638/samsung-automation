@@ -29,6 +29,16 @@ class RecordSettingsService:AccessibilityService(){
     private val handler=Handler(Looper.getMainLooper())
     private var busy=false
     private var registered=false
+    private var lastReady=0L
+    private val ready=Runnable {
+        if(!busy && Store(this).state().deferred && safe()) {
+            val current=screen()
+            if(current!=null && current.any{matches(it,callPage)||matches(it,recordPage)||matches(it,autoPage)} && !blockedScreen(current)){
+                lastReady=android.os.SystemClock.elapsedRealtime()
+                Schedule.evaluate(this,true)
+            }
+        }
+    }
     private var callback:((CheckResult)->Unit)?=null
     private val unlocked=object:BroadcastReceiver(){
         override fun onReceive(c:Context,i:Intent){if(i.action==Intent.ACTION_USER_PRESENT)Schedule.evaluate(c,true)}
@@ -49,7 +59,11 @@ class RecordSettingsService:AccessibilityService(){
         finish(CheckResult(null,null,"Accessibility đã ngắt",deferred=true))
         super.onDestroy()
     }
-    override fun onAccessibilityEvent(e:AccessibilityEvent?){}
+    override fun onAccessibilityEvent(e:AccessibilityEvent?){
+        if(busy || e?.packageName?.toString() !in packages || !Store(this).state().deferred)return
+        if(android.os.SystemClock.elapsedRealtime()-lastReady<10000)return
+        handler.removeCallbacks(ready);handler.postDelayed(ready,650)
+    }
     override fun onInterrupt(){handler.removeCallbacksAndMessages(null);finish(CheckResult(null,null,"Accessibility bị gián đoạn",deferred=true))}
     private fun finish(result:CheckResult){busy=false;val f=callback;callback=null;f?.invoke(result)}
     private fun nodes(root:AccessibilityNodeInfo):List<AccessibilityNodeInfo>{
@@ -111,6 +125,16 @@ class RecordSettingsService:AccessibilityService(){
         }
         return false
     }
+    private fun hasDialerTabs(all:List<AccessibilityNodeInfo>):Boolean{
+        val keys=setOf("keypad","bàn phím")
+        val recents=setOf("recents","gần đây")
+        val contacts=setOf("contacts","danh bạ")
+        return listOf(keys,recents,contacts).count{labels->all.any{matches(it,labels)}}>=2
+    }
+    private fun openDialer():Boolean {
+        val i=Intent(Intent.ACTION_DIAL).setPackage("com.samsung.android.dialer").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try { startActivity(i);true } catch(_:Exception){false}
+    }
     private fun openCallSettings():Boolean{
         for(p in packages){
             val intent=Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS).setPackage(p).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -121,7 +145,8 @@ class RecordSettingsService:AccessibilityService(){
     fun check(rule:Rule,apply:Boolean,allowOpen:Boolean,valid:()->Boolean,done:(CheckResult)->Unit){
         if(busy){done(CheckResult(null,null,"Đang thực hiện lượt khác",deferred=true));return}
         busy=true;callback=done
-        var opened=false;var callClicked=false;var recordClicked=false;var tries=0
+        var opened=false;var dialOpened=false;var overflowClicked=false;var menuClicked=false
+        var callClicked=false;var recordClicked=false;var tries=0;var launchWait=0
         fun attempt(){
             if(!busy)return
             if(!valid()){finish(CheckResult(null,null,"Lịch đã thay đổi; dừng thao tác",error=true));return}
@@ -152,17 +177,32 @@ class RecordSettingsService:AccessibilityService(){
                 }
                 Decision.UNAVAILABLE->{}
             }
-            if(++tries>10){finish(CheckResult(null,null,"Không tìm thấy công tắc Auto record calls",deferred=true));return}
+            if(++tries>20){finish(CheckResult(null,null,"Không tìm thấy công tắc Auto record calls; hãy mở mục này thủ công",deferred=true));return}
             if(all!=null && all.any{matches(it,recordPage)} && !recordClicked && all.any{matches(it,autoPage)}){
                 recordClicked=true
                 if(!clickRow(all,autoPage)){finish(CheckResult(null,null,"Cần mở mục Auto record calls thủ công",deferred=true));return}
             } else if(all!=null && all.any{matches(it,callPage)} && !callClicked && all.any{matches(it,recordPage)}){
                 callClicked=true
                 if(!clickRow(all,recordPage)){finish(CheckResult(null,null,"Cần mở mục Record calls thủ công",deferred=true));return}
-            } else if(!opened && !callClicked && !recordClicked){
+            } else if(all!=null && !callClicked && !recordClicked && overflowClicked && !menuClicked && all.any{matches(it,setOf("settings","cài đặt"))}){
+                menuClicked=true
+                if(!clickRow(all,setOf("settings","cài đặt"))){finish(CheckResult(null,null,"Không mở được Settings trong Phone",deferred=true));return}
+            } else if(all!=null && !callClicked && !recordClicked && !overflowClicked && hasDialerTabs(all)){
+                if(!allowOpen){finish(CheckResult(null,null,"Mở Call settings hoặc cho phép tự mở",deferred=true));return}
+                overflowClicked=true
+                if(!clickRow(all,setOf("more options","more","tùy chọn khác","thêm tùy chọn","thêm"))){
+                    finish(CheckResult(null,null,"Cần mở menu ba chấm của Samsung Phone thủ công",deferred=true));return
+                }
+            } else if(!opened && !callClicked && !recordClicked && !overflowClicked){
                 if(!allowOpen){finish(CheckResult(null,null,"Mở Call settings hoặc cho phép tự mở",deferred=true));return}
                 opened=true
-                if(!openCallSettings()){finish(CheckResult(null,null,"Samsung không mở Call settings qua API; cần mở thủ công",deferred=true));return}
+                if(!openCallSettings()){
+                    dialOpened=true
+                    if(!openDialer()){finish(CheckResult(null,null,"Samsung không mở Call settings/Phone; cần mở thủ công",deferred=true));return}
+                }
+            } else if(opened && !dialOpened && !callClicked && !recordClicked && !overflowClicked && ++launchWait>=4){
+                dialOpened=true
+                if(!allowOpen || !openDialer()){finish(CheckResult(null,null,"Không mở được Phone; hãy mở Call settings thủ công",deferred=true));return}
             }
             handler.postDelayed({attempt()},650)
         }
